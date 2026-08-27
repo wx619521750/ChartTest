@@ -100,80 +100,82 @@ import UIKit
     }
 
     func dealModels(){
-        //根据窗口大小获取可展示的数据
-        var vasivledata = [ChartPointModel]()
-        let points = chartModel.lineModel.points
-        if !points.isEmpty {
-            let referencePointCount: Int
-            switch chartModel.lineModel.datalineStyle {
-            case .monotoneCubic, .catmullRom:
-                referencePointCount = 2
-            case .straight, .bezier:
-                referencePointCount = 1
-            }
+        let visibleData = visibleDataForCurrentRange()
+        updateYRange(using: visibleData)
+        updateGapAreas(using: visibleData)
+        delegate?.lineChartViewYRangeChanged?(chartView: self, min: chartModel.minY, max: chartModel.maxY)
+        chartModel.lineModel.pointsShouldDraw = resampleLTTB(data: visibleData, threshold: 200)
+        guard case .distance = chartModel.gapStyle else { return }
+        addGapModel()
+    }
 
-            let leftIndex = points.lastIndex(where: { $0.x <= chartModel.minX })
-            let rightIndex = points.firstIndex(where: { $0.x >= chartModel.maxX })
-            let startIndex = max(0, (leftIndex ?? 0) - (referencePointCount - 1))
-            let endIndex = min(points.count - 1, (rightIndex ?? (points.count - 1)) + (referencePointCount - 1))
-            vasivledata = Array(points[startIndex...endIndex])
+    /// 获取当前 X 轴窗口内的数据，并为平滑曲线保留额外参考点。
+    private func visibleDataForCurrentRange() -> [ChartPointModel] {
+        let points = chartModel.lineModel.points
+        guard !points.isEmpty else { return [] }
+
+        let extraReferenceCount = curveReferencePointCount() - 1
+        let leftIndex = points.lastIndex(where: { $0.x <= chartModel.minX }) ?? 0
+        let rightIndex = points.firstIndex(where: { $0.x >= chartModel.maxX }) ?? (points.count - 1)
+        let startIndex = max(0, leftIndex - extraReferenceCount)
+        let endIndex = min(points.count - 1, rightIndex + extraReferenceCount)
+        return Array(points[startIndex...endIndex])
+    }
+
+    private func curveReferencePointCount() -> Int {
+        switch chartModel.lineModel.datalineStyle {
+        case .monotoneCubic, .catmullRom:
+            return 2
+        case .straight, .bezier:
+            return 1
         }
+    }
+
+    private func updateYRange(using visibleData: [ChartPointModel]) {
+        let range = yRange(using: visibleData)
+        chartModel.minY = range.min
+        chartModel.maxY = range.max
+    }
+
+    private func yRange(using visibleData: [ChartPointModel]) -> (min: CGFloat, max: CGFloat) {
         switch chartModel.yRangeType {
         case .selfAdaptAll:
             let ys = chartModel.lineModel.points.map { $0.y }
-            chartModel.minY = ys.min() ?? 0
-            chartModel.maxY = ys.max() ?? 0
+            return (CGFloat(ys.min() ?? 0), CGFloat(ys.max() ?? 0))
         case .selfAdaptVisible:
-            let ys = vasivledata.map { $0.y }
-            chartModel.minY = ys.min() ?? 0
-            chartModel.maxY = ys.max() ?? 0
+            let ys = visibleData.map { $0.y }
+            return (CGFloat(ys.min() ?? 0), CGFloat(ys.max() ?? 0))
         case .selfAdaptVisibleWithType(let type):
-            let ys = vasivledata.map { $0.y }
-            
+            let ys = visibleData.map { $0.y }
             let minY = ys.min() ?? 0
             let maxY = ys.max() ?? 0
-            let distance = maxY - minY
-
-            var padding = distance * 0.3
-            if padding<0.2{
-                padding = 0.2
-            }
-            if padding > 2{
-                padding = 2
-            }
-            
-            chartModel.minY = minY-padding
-            chartModel.maxY = maxY+padding
-            if type == .humidity{
-                chartModel.minY = chartModel.minY<0 ? 0:chartModel.minY
-                chartModel.maxY = chartModel.maxY>100 ? 100:chartModel.maxY
-            }
+            let padding = min(max((maxY - minY) * 0.3, 0.2), 2)
+            let range = (min: CGFloat(minY - padding), max: CGFloat(maxY + padding))
+            guard type == .humidity else { return range }
+            return (max(0, range.min), min(100, range.max))
         case .fixed(let min, let max):
-            chartModel.minY = min
-            chartModel.maxY = max
+            return (CGFloat(min), CGFloat(max))
         case .selfAdaptVisibleWithMinMax(let min,let max):
-            let ys = vasivledata.map { $0.y }
+            let ys = visibleData.map { $0.y }
             let dataMin = ys.min() ?? 0
             let dataMax = ys.max() ?? 0
-            chartModel.minY = min<dataMin ? min:dataMin
-            chartModel.maxY = max>dataMax ? max:dataMax
+            return (CGFloat(Swift.min(min, dataMin)), CGFloat(Swift.max(max, dataMax)))
         }
+    }
+
+    private func updateGapAreas(using visibleData: [ChartPointModel]) {
         switch chartModel.gapStyle {
         case .none:
-            // 关闭 gap 后清理历史空白区域和已选中的 gap，后续不再执行 gap 相关处理。
-            chartModel.lineModel.emptyAreas.removeAll()
-            if chartModel.tapedItem?.dataType == .gap {
-                chartModel.tapedItem = nil
-            }
+            clearGapData()
         case .distance(let distance):
-            // 相邻数据点的 X 距离超过配置值时，将两点之间识别为 gap。
-            chartModel.lineModel.emptyAreas = filterPointsByXDistance(vasivledata, threshold: distance)
+            chartModel.lineModel.emptyAreas = filterPointsByXDistance(visibleData, threshold: distance)
         }
-        delegate?.lineChartViewYRangeChanged?(chartView: self, min: chartModel.minY, max: chartModel.maxY)
-        chartModel.lineModel.pointsShouldDraw = resampleLTTB(data: vasivledata, threshold: 200)
-        if case .distance = chartModel.gapStyle {
-            addGapModel()
-        }
+    }
+
+    private func clearGapData() {
+        chartModel.lineModel.emptyAreas.removeAll()
+        guard chartModel.tapedItem?.dataType == .gap else { return }
+        chartModel.tapedItem = nil
     }
 
     //通过两点的距离获取空数据区域
@@ -186,16 +188,10 @@ import UIKit
         for i in 0..<(points.count - 1) {
             let currentPoint = points[i]
             let nextPoint = points[i + 1]
-            if nextPoint.dataType != .data{
-                continue
-            }
+            guard nextPoint.dataType == .data else { continue }
             // 检查后一个点比前一个点的x值是否大于threshold
-            if nextPoint.x - currentPoint.x > threshold {
-                // 创建一个新点：x = 前一个点的x, y = 后一个点的x
-                let newPoint = horizontalEmptyAreaModel.init(left: currentPoint.x, right: nextPoint.x)
-                
-                result.append(newPoint)
-            }
+            guard nextPoint.x - currentPoint.x > threshold else { continue }
+            result.append(horizontalEmptyAreaModel(left: currentPoint.x, right: nextPoint.x))
         }
         return result
     }
@@ -230,60 +226,94 @@ import UIKit
         threshold: Int
     ) -> [ChartPointModel] {
         guard threshold < data.count else { return data }
+        guard threshold > 2, let firstPoint = data.first, let lastPoint = data.last else { return data }
         
         let bucketSize = Double(data.count - 2) / Double(threshold - 2)
-        var result: [ChartPointModel] = []
-        result.append(data.first!)
-        
-        var a = 0
+        var result = [firstPoint]
+        var previousSelectedIndex = 0
         
         for i in 0..<(threshold - 2) {
             let rangeStart = Int(Double(i + 1) * bucketSize) + 1
             let rangeEnd = Int(Double(i + 2) * bucketSize) + 1
-            
-            let nextStart = Int(Double(i + 2) * bucketSize) + 1
             let nextEnd = Int(Double(i + 3) * bucketSize) + 1
-            
-            let avgX = data[rangeStart..<min(nextEnd, data.count)]
-                .map(\.x).reduce(0, +) / CGFloat(nextEnd - rangeStart)
-            let avgY = data[rangeStart..<min(nextEnd, data.count)]
-                .map(\.y).reduce(0, +) / CGFloat(nextEnd - rangeStart)
-            
-            var maxArea: CGFloat = -1
-            var selected = data[rangeStart]
-            for j in rangeStart..<min(rangeEnd, data.count) {
-                let area = abs(
-                    (data[a].x - avgX) * (data[j].y - data[a].y) -
-                    (data[a].x - data[j].x) * (avgY - data[a].y)
-                )
-                if area > maxArea {
-                    maxArea = area
-                    selected = data[j]
-                }
-                //添加正在展示的点
-                if data[j].x == chartModel.tapedItem?.x&&chartModel.tapedItem?.style != .normal{
-                    result.append(data[j])
-                }
-                
-                if data[j].dataType == .gap{
-                    result.append(data[j])
-                }
-            }
-            result.append(selected)
-            a = data.firstIndex { $0.x == selected.x && $0.y == selected.y }!
+            let candidateRange = rangeStart..<min(rangeEnd, data.count)
+            let averagePoint = averagePoint(
+                in: data,
+                range: rangeStart..<min(nextEnd, data.count),
+                divisor: nextEnd - rangeStart
+            )
+            let selectedIndex = largestTrianglePointIndex(
+                in: data,
+                candidateRange: candidateRange,
+                previousIndex: previousSelectedIndex,
+                averagePoint: averagePoint
+            )
+
+            result.append(contentsOf: preservedPoints(in: data, range: candidateRange))
+            result.append(data[selectedIndex])
+            let selectedPoint = data[selectedIndex]
+            previousSelectedIndex = data.firstIndex {
+                $0.x == selectedPoint.x && $0.y == selectedPoint.y
+            } ?? selectedIndex
         }
         
-        result.append(data.last!)
-        if let minPoint = data.min(by: { $0.y < $1.y }),
-           !result.contains(where: { $0 === minPoint }) {
-            result.append(minPoint)
-        }
-        if let maxPoint = data.max(by: { $0.y < $1.y }),
-           !result.contains(where: { $0 === maxPoint }) {
-            result.append(maxPoint)
-        }
+        result.append(lastPoint)
+        appendIfMissing(data.min(by: { $0.y < $1.y }), to: &result)
+        appendIfMissing(data.max(by: { $0.y < $1.y }), to: &result)
         result.sort { $0.x < $1.x }
         return result
+    }
+
+    private func averagePoint(
+        in data: [ChartPointModel],
+        range: Range<Int>,
+        divisor: Int
+    ) -> CGPoint {
+        let divisor = CGFloat(divisor)
+        let averageX = data[range].map(\.x).reduce(0, +) / divisor
+        let averageY = data[range].map(\.y).reduce(0, +) / divisor
+        return CGPoint(x: averageX, y: averageY)
+    }
+
+    private func largestTrianglePointIndex(
+        in data: [ChartPointModel],
+        candidateRange: Range<Int>,
+        previousIndex: Int,
+        averagePoint: CGPoint
+    ) -> Int {
+        var largestArea: CGFloat = -1
+        var selectedIndex = candidateRange.lowerBound
+        let previousPoint = data[previousIndex]
+
+        for index in candidateRange {
+            let point = data[index]
+            let area = abs(
+                (previousPoint.x - averagePoint.x) * (point.y - previousPoint.y) -
+                (previousPoint.x - point.x) * (averagePoint.y - previousPoint.y)
+            )
+            guard area > largestArea else { continue }
+            largestArea = area
+            selectedIndex = index
+        }
+        return selectedIndex
+    }
+
+    private func preservedPoints(
+        in data: [ChartPointModel],
+        range: Range<Int>
+    ) -> [ChartPointModel] {
+        data[range].filter { point in
+            let isSelectedPoint = point.x == chartModel.tapedItem?.x && chartModel.tapedItem?.style != .normal
+            return isSelectedPoint || point.dataType == .gap
+        }
+    }
+
+    private func appendIfMissing(
+        _ point: ChartPointModel?,
+        to result: inout [ChartPointModel]
+    ) {
+        guard let point, !result.contains(where: { $0 === point }) else { return }
+        result.append(point)
     }
 
     
@@ -309,45 +339,37 @@ import UIKit
     }
 
     private func updateXRange(min: Double, max: Double, isUserInteraction: Bool) {
-        //这里如果是通过日历手动配置窗口大小，需要根据不同的展示类型去修正传入的数据
+        let range = constrainedXRange(min: min, max: max)
+        chartModel.minX = range.min
+        chartModel.maxX = range.max
+        setNeedsDisplay()
+        notifyXRangeChanged(isUserInteraction: isUserInteraction)
+        autoChangeDateMode()
+    }
+
+    /// 根据配置集中约束 X 轴范围，外部设置、拖动和缩放共用同一套边界。
+    private func constrainedXRange(min: Double, max: Double) -> (min: CGFloat, max: CGFloat) {
         switch chartModel.XRangeType {
         case .unlimited:
-            self.chartModel.minX = min
-            self.chartModel.maxX = max
+            return (CGFloat(min), CGFloat(max))
         case .limitedByData:
-            if  let firstX = chartModel.lineModel.points.first?.x, min < firstX{
-                self.chartModel.minX = firstX
-            }else{
-                self.chartModel.minX = min
-            }
-            if  let lastX = chartModel.lineModel.points.last?.x, max > lastX{
-                self.chartModel.maxX = lastX
-            }else{
-                self.chartModel.maxX = max
-            }
-        case .distaceByNow(let double):
-            let date = Date()
-            if   min < date.timeIntervalSince1970-double{
-                self.chartModel.minX = date.timeIntervalSince1970-double
-            }else{
-                self.chartModel.minX = min
-            }
-            if  max > date.timeIntervalSince1970{
-                self.chartModel.maxX = date.timeIntervalSince1970
-            }else{
-                self.chartModel.maxX = max
-            }
+            let dataMin = chartModel.lineModel.points.first?.x ?? min
+            let dataMax = chartModel.lineModel.points.last?.x ?? max
+            return (CGFloat(Swift.max(min, dataMin)), CGFloat(Swift.min(max, dataMax)))
+        case .distaceByNow(let distance):
+            let now = Date().timeIntervalSince1970
+            return (CGFloat(Swift.max(min, now - distance)), CGFloat(Swift.min(max, now)))
         }
-        self.setNeedsDisplay()
+    }
+
+    private func notifyXRangeChanged(isUserInteraction: Bool) {
         delegate?.lineChartViewXRangeChanged?(chartView: self, min: chartModel.minX, max: chartModel.maxX)
-        if isUserInteraction {
-            delegate?.lineChartViewXRangeChangedByUserInteraction?(
-                chartView: self,
-                min: chartModel.minX,
-                max: chartModel.maxX
-            )
-        }
-        autoChangeDateMode()
+        guard isUserInteraction else { return }
+        delegate?.lineChartViewXRangeChangedByUserInteraction?(
+            chartView: self,
+            min: chartModel.minX,
+            max: chartModel.maxX
+        )
     }
     //外部设置模式的时候自动展示当前位置合适的范围
     func changeDateMode(mode:DateMode){
@@ -394,26 +416,37 @@ import UIKit
     ///处理点击事件
     @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
         stopDeceleration()
-        //判断是否有正在展示详情的数据，如何有则隐藏
-        if let tapedItem = chartModel.tapedItem,tapedItem.style != .normal{
-            let location = gesture.location(in: self)
-            let center = self.drawer.deteminItemDetailCenter(item: tapedItem)
-            let rect = CGRect.init(x: center.x-tapedItem.detailSize.width*0.5, y: center.y-tapedItem.detailSize.height*0.5, width: tapedItem.detailSize.width, height: tapedItem.detailSize.height)
-            if rect.contains(location){
-                chartModel.tapedItem?.style = .normal
-                chartModel.tapedItem = nil
-                self.setNeedsDisplay()
-                return
-            }
-        }
-        // 展示新的点击的数据详情
-        let point = gesture.location(in: self)
-        let dataPoint = dataPointFromPointInView(point: point)
+        let location = gesture.location(in: self)
+        guard !dismissTapedItemIfNeeded(at: location) else { return }
+        selectNearestItem(at: location)
+    }
+
+    private func dismissTapedItemIfNeeded(at location: CGPoint) -> Bool {
+        guard let item = chartModel.tapedItem, item.style != .normal else { return false }
+        guard tapedItemDetailFrame(item).contains(location) else { return false }
+        item.style = .normal
+        chartModel.tapedItem = nil
+        setNeedsDisplay()
+        return true
+    }
+
+    private func selectNearestItem(at location: CGPoint) {
+        let dataPoint = dataPointFromPointInView(point: location)
         let item = nearestItem(in: chartModel.lineModel.pointsShouldDraw, to: dataPoint.x)
         chartModel.tapedItem?.style = .normal
         chartModel.tapedItem = item
         chartModel.tapedItem?.style = .circle(radius: 8, width: 2, color: .gray)
-        self.setNeedsDisplay()
+        setNeedsDisplay()
+    }
+
+    private func tapedItemDetailFrame(_ item: ChartPointModel) -> CGRect {
+        let center = drawer.deteminItemDetailCenter(item: item)
+        return CGRect(
+            x: center.x - item.detailSize.width * 0.5,
+            y: center.y - item.detailSize.height * 0.5,
+            width: item.detailSize.width,
+            height: item.detailSize.height
+        )
     }
 
     //数据点和view的pt之间的转换
@@ -455,46 +488,47 @@ import UIKit
     @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
         switch gesture.state {
         case .began:
-            stopDeceleration()
-            //判断是否四滑动数据详情视图
-            if let tapedItem = chartModel.tapedItem,tapedItem.style != .normal{
-                let location = gesture.location(in: self)
-                let center = self.drawer.deteminItemDetailCenter(item: tapedItem)
-                let rect = CGRect.init(x: center.x-tapedItem.detailSize.width*0.5, y: center.y-tapedItem.detailSize.height*0.5, width: tapedItem.detailSize.width, height: tapedItem.detailSize.height)
-                self.isLabelPaning = rect.contains(location)
-            }else{
-                self.isLabelPaning = false
-            }
+            beginPan(gesture)
         case .changed:
-            //判断是否四滑动数据详情视图，如果是则变更正在展示的详情
-            if isLabelPaning{
-                let point = gesture.location(in: self)
-                let dataPoint = dataPointFromPointInView(point: point)
-                let item = nearestItem(in: chartModel.lineModel.pointsShouldDraw, to: dataPoint.x)
-                chartModel.tapedItem?.style = .normal
-                chartModel.tapedItem = item
-                chartModel.tapedItem?.style = .circle(radius: 8, width: 2, color: .gray)
-                self.setNeedsDisplay()
-            }else{
-                //如果不是，则处理曲线平移
-                let translation = gesture.translation(in: self)
-                gesture.setTranslation(.zero, in: self)
-                let dataOffset = dataOffsetFromViewTranslation(translation.x)
-                _ = shiftVisibleRange(by: dataOffset)
-            }
+            changePan(gesture)
         case .ended:
-            guard !isLabelPaning else {
-                isLabelPaning = false
-                return
-            }
-            isLabelPaning = false
-            startDeceleration(with: gesture.velocity(in: self).x)
+            endPan(gesture)
         case .cancelled, .failed:
-            isLabelPaning = false
-            stopDeceleration()
+            cancelPan()
         default:
             break
         }
+    }
+
+    private func beginPan(_ gesture: UIPanGestureRecognizer) {
+        stopDeceleration()
+        guard let item = chartModel.tapedItem, item.style != .normal else {
+            isLabelPaning = false
+            return
+        }
+        isLabelPaning = tapedItemDetailFrame(item).contains(gesture.location(in: self))
+    }
+
+    private func changePan(_ gesture: UIPanGestureRecognizer) {
+        guard !isLabelPaning else {
+            selectNearestItem(at: gesture.location(in: self))
+            return
+        }
+        let translation = gesture.translation(in: self)
+        gesture.setTranslation(.zero, in: self)
+        _ = shiftVisibleRange(by: dataOffsetFromViewTranslation(translation.x))
+    }
+
+    private func endPan(_ gesture: UIPanGestureRecognizer) {
+        let wasPanningLabel = isLabelPaning
+        isLabelPaning = false
+        guard !wasPanningLabel else { return }
+        startDeceleration(with: gesture.velocity(in: self).x)
+    }
+
+    private func cancelPan() {
+        isLabelPaning = false
+        stopDeceleration()
     }
 
     private func setupPinchGesture() {
@@ -508,49 +542,54 @@ import UIKit
     }
 
     @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
-        guard let view = gesture.view else { return }
         switch gesture.state {
         case .began:
-            stopDeceleration()
-            print("Pinch 手势开始")
-            pinchLocation = gesture.location(in: self)
-            // 手势开始时可以做的操作
-            tempMaxX = chartModel.maxX
-            tempMinX = chartModel.minX
+            beginPinch(gesture)
         case .changed:
-            print(gesture.scale)
-            let location = pinchLocation
-            let locationX = (location.x-chartModel.chartContentInsert.left)/(self.bounds.width-chartModel.chartContentInsert.left-chartModel.chartContentInsert.right)*(tempMaxX-tempMinX)+tempMinX
-            var newMinX = locationX - (locationX-tempMinX)*(1/gesture.scale)
-            var newMaxX = locationX + (tempMaxX-locationX)*(1/gesture.scale)
-            let minimumXRange = max(chartModel.minimumXRange, 0)
-            if minimumXRange > 0, newMaxX - newMinX < minimumXRange {
-                // 到达最小窗口时保留手指锚点，仅限制范围，不取消缩放手势。
-                let originalRange = tempMaxX - tempMinX
-                let anchorRatio = originalRange > 0
-                    ? min(max((locationX - tempMinX) / originalRange, 0), 1)
-                    : 0.5
-                newMinX = locationX - minimumXRange * anchorRatio
-                newMaxX = newMinX + minimumXRange
-            }
-            //根据不同的X轴范围处理缩放事件事件
-            switch chartModel.XRangeType {
-            case .unlimited:
-                changeXRangeByUserInteraction(min: newMinX, max: newMaxX)
-            case .limitedByData:
-                changeXRangeByUserInteraction(min: newMinX < (chartModel.lineModel.points.first?.x ?? 0) ? (chartModel.lineModel.points.first?.x ?? 0):newMinX, max: newMaxX > (chartModel.lineModel.points.last?.x ?? 0) ? (chartModel.lineModel.points.last?.x ?? 0):newMaxX)
-            case .distaceByNow(let double):
-                let date = Date()
-                changeXRangeByUserInteraction(min: newMinX < date.timeIntervalSince1970-double ? date.timeIntervalSince1970-double:newMinX, max: newMaxX > date.timeIntervalSince1970 ? date.timeIntervalSince1970:newMaxX)
-            }
-        case .ended:
-            print("Pinch 手势结束，最终缩放比例: \(view.transform.a)")
-            // 可选：添加动画或边界检查
-        case .cancelled:
-            print("Pinch 手势被取消")
+            changePinch(gesture)
         default:
             break
         }
+    }
+
+    private func beginPinch(_ gesture: UIPinchGestureRecognizer) {
+        stopDeceleration()
+        pinchLocation = gesture.location(in: self)
+        tempMaxX = chartModel.maxX
+        tempMinX = chartModel.minX
+    }
+
+    private func changePinch(_ gesture: UIPinchGestureRecognizer) {
+        let locationX = dataX(at: pinchLocation, minX: tempMinX, maxX: tempMaxX)
+        let scale = 1 / gesture.scale
+        let proposedRange = (
+            min: locationX - (locationX - tempMinX) * scale,
+            max: locationX + (tempMaxX - locationX) * scale
+        )
+        let range = rangeRespectingMinimumWidth(proposedRange, anchorX: locationX)
+        changeXRangeByUserInteraction(min: range.min, max: range.max)
+    }
+
+    private func dataX(at location: CGPoint, minX: CGFloat, maxX: CGFloat) -> CGFloat {
+        let contentWidth = bounds.width - chartModel.chartContentInsert.left - chartModel.chartContentInsert.right
+        guard contentWidth > 0 else { return minX }
+        let ratio = (location.x - chartModel.chartContentInsert.left) / contentWidth
+        return ratio * (maxX - minX) + minX
+    }
+
+    private func rangeRespectingMinimumWidth(
+        _ range: (min: CGFloat, max: CGFloat),
+        anchorX: CGFloat
+    ) -> (min: CGFloat, max: CGFloat) {
+        let minimumWidth = max(chartModel.minimumXRange, 0)
+        guard minimumWidth > 0, range.max - range.min < minimumWidth else { return range }
+
+        let originalWidth = tempMaxX - tempMinX
+        let anchorRatio = originalWidth > 0
+            ? min(max((anchorX - tempMinX) / originalWidth, 0), 1)
+            : 0.5
+        let minX = anchorX - minimumWidth * anchorRatio
+        return (minX, minX + minimumWidth)
     }
 
     private func dataOffsetFromViewTranslation(_ translationX: CGFloat) -> Double {
@@ -568,41 +607,53 @@ import UIKit
             changeXRangeByUserInteraction(min: newMinX, max: newMaxX)
             return true
         case .limitedByData:
-            if let firstX = chartModel.lineModel.points.first?.x, newMinX < firstX {
-                let distance = firstX - chartModel.minX
-                if distance != 0 {
-                    changeXRangeByUserInteraction(min: chartModel.minX + distance, max: chartModel.maxX + distance)
-                }
-                return false
-            }
-            if let lastX = chartModel.lineModel.points.last?.x, newMaxX > lastX {
-                let distance = lastX - chartModel.maxX
-                if distance != 0 {
-                    changeXRangeByUserInteraction(min: chartModel.minX + distance, max: chartModel.maxX + distance)
-                }
-                return false
-            }
-            changeXRangeByUserInteraction(min: newMinX, max: newMaxX)
-            return true
-        case .distaceByNow(let double):
+            return shiftRangeWithinDataBounds(newMinX: newMinX, newMaxX: newMaxX)
+        case .distaceByNow(let distance):
             let now = Date().timeIntervalSince1970
-            if newMinX < now - double {
-                let distance = now - double - chartModel.minX
-                if distance != 0 {
-                    changeXRangeByUserInteraction(min: chartModel.minX + distance, max: chartModel.maxX + distance)
-                }
-                return false
-            }
-            if newMaxX > now {
-                let distance = now - chartModel.maxX
-                if distance != 0 {
-                    changeXRangeByUserInteraction(min: chartModel.minX + distance, max: chartModel.maxX + distance)
-                }
-                return false
-            }
-            changeXRangeByUserInteraction(min: newMinX, max: newMaxX)
-            return true
+            return shiftRange(
+                newMinX: newMinX,
+                newMaxX: newMaxX,
+                lowerBound: now - distance,
+                upperBound: now
+            )
         }
+    }
+
+    private func shiftRangeWithinDataBounds(newMinX: CGFloat, newMaxX: CGFloat) -> Bool {
+        let lowerBound = chartModel.lineModel.points.first?.x ?? newMinX
+        let upperBound = chartModel.lineModel.points.last?.x ?? newMaxX
+        return shiftRange(
+            newMinX: newMinX,
+            newMaxX: newMaxX,
+            lowerBound: lowerBound,
+            upperBound: upperBound
+        )
+    }
+
+    private func shiftRange(
+        newMinX: CGFloat,
+        newMaxX: CGFloat,
+        lowerBound: CGFloat,
+        upperBound: CGFloat
+    ) -> Bool {
+        if newMinX < lowerBound {
+            applyBoundaryShift(lowerBound - chartModel.minX)
+            return false
+        }
+        if newMaxX > upperBound {
+            applyBoundaryShift(upperBound - chartModel.maxX)
+            return false
+        }
+        changeXRangeByUserInteraction(min: newMinX, max: newMaxX)
+        return true
+    }
+
+    private func applyBoundaryShift(_ distance: CGFloat) {
+        guard distance != 0 else { return }
+        changeXRangeByUserInteraction(
+            min: chartModel.minX + distance,
+            max: chartModel.maxX + distance
+        )
     }
 
     private func startDeceleration(with velocityX: CGFloat) {
@@ -644,4 +695,3 @@ import UIKit
 
     
 }
-
