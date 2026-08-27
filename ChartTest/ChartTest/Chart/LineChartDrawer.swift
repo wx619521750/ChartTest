@@ -15,11 +15,13 @@ class LineChartDrawer {
     var layer = CALayer()
     private unowned let chartView: LineChartView
 
+    // MARK: - Lifecycle and Drawing Pipeline
+
+    /// 创建与指定图表视图绑定的绘制器。
     init(chartView: LineChartView) {
         self.chartView = chartView
     }
-    //需要绘制的数据
-    
+    /// 按既定层级依次绘制坐标轴、曲线、标签、参考线和 Tooltip。
     func draw(layer:CALayer,ctx:CGContext,chartModel:ChartModel){
         self.chartModel = chartModel
         self.layer = layer
@@ -34,10 +36,13 @@ class LineChartDrawer {
         drawHVLine(layer: layer, ctx: ctx, chartModel: chartModel, data: chartModel.lineModel.pointsShouldDraw)
         drawItemCircle(layer: layer, ctx: ctx, chartModel: chartModel, data: chartModel.lineModel.pointsShouldDraw)
     }
-    
-    
-    
-    //绘制坐标轴
+}
+
+// MARK: - Coordinate Axis Frame
+
+extension LineChartDrawer {
+
+    /// 根据四个方向的轴线配置绘制图表边界轴线。
     func drawAxis(layer:CALayer,ctx:CGContext,chartModel:ChartModel,data:[ChartPointModel]){
         ctx.saveGState()
         switch chartModel.topAxisLineStyle {
@@ -159,7 +164,13 @@ class LineChartDrawer {
         ctx.restoreGState()
         
     }
-    //绘制数据曲线
+}
+
+// MARK: - Curve Paths and Gaps
+
+extension LineChartDrawer {
+
+    /// 生成曲线路径，并绘制背景渐变、阴影和按区域分色的线条。
     func drawLine(layer:CALayer,ctx:CGContext,chartModel:ChartModel,data:[ChartPointModel]){
         guard data.count>0 else{
             return
@@ -279,6 +290,7 @@ class LineChartDrawer {
     }
 
     //一次遍历生成曲线路径和曲线下方面积路径，避免背景和线条重复计算贝塞尔曲线
+    /// 一次遍历同时生成曲线描边路径和曲线下方面积路径。
     private func makeLineAndAreaPaths(
         layer: CALayer,
         chartModel: ChartModel,
@@ -312,6 +324,7 @@ class LineChartDrawer {
     }
 
     @discardableResult
+    /// 将一段连续数据追加到线条路径和面积路径中。
     private func appendDataSegment(
         _ points: [CGPoint],
         linePath: CGMutablePath,
@@ -330,6 +343,7 @@ class LineChartDrawer {
         return true
     }
 
+    /// 按当前线条样式选择对应的路径构建算法。
     private func appendStyledPath(
         _ points: [CGPoint],
         linePath: CGMutablePath,
@@ -357,6 +371,7 @@ class LineChartDrawer {
         }
     }
 
+    /// 使用直线连接全部数据点。
     private func appendStraightPath(
         _ points: [CGPoint],
         linePath: CGMutablePath,
@@ -368,6 +383,7 @@ class LineChartDrawer {
         }
     }
 
+    /// 使用水平控制点为相邻数据点生成贝塞尔曲线。
     private func appendBezierPath(
         _ points: [CGPoint],
         linePath: CGMutablePath,
@@ -395,6 +411,7 @@ class LineChartDrawer {
         }
     }
 
+    /// 使用已经计算好的控制点追加三次贝塞尔曲线。
     private func appendControlledPath(
         _ points: [CGPoint],
         controls: [(control1: CGPoint, control2: CGPoint)],
@@ -413,6 +430,7 @@ class LineChartDrawer {
         }
     }
 
+    /// 根据屏幕距离决定追加曲线段还是退化后的直线段。
     private func appendCurveOrLine(
         from startPoint: CGPoint,
         to endPoint: CGPoint,
@@ -481,6 +499,7 @@ class LineChartDrawer {
         }
     }
 
+    /// 根据相邻斜率更新单调三次曲线的内部切线。
     private func updateInteriorTangents(
         _ tangents: inout [CGFloat],
         intervals: [CGFloat],
@@ -660,6 +679,7 @@ class LineChartDrawer {
         return segments
     }
     
+    /// 返回当前数据线样式配置的线宽。
     func getLineWidth()->CGFloat{
         var lineWidth:CGFloat = 1
         switch chartModel.lineModel.datalineStyle{
@@ -726,9 +746,13 @@ class LineChartDrawer {
         }
         
     }
-    
-    
-    //绘制水平垂直的线条
+}
+
+// MARK: - Axis Reference Lines
+
+extension LineChartDrawer {
+
+    /// 绘制模型中配置的全部水平参考线和垂直参考线。
     func drawHVLine(layer:CALayer,ctx:CGContext,chartModel:ChartModel,data:[ChartPointModel]){
         for horizontalLine in chartModel.horizontalLines {
             drawHorizontalLine(horizontalLine, ctx: ctx)
@@ -748,6 +772,7 @@ class LineChartDrawer {
         }
     }
 
+    /// 绘制一条水平参考线及其可选标签。
     private func drawHorizontalLine(_ line: HorizontalLine, ctx: CGContext) {
         let point = ptPointFromPoint(point: .init(x: 0, y: line.y))
         guard drawHorizontalLineStroke(line, y: point.y, ctx: ctx) else { return }
@@ -755,6 +780,7 @@ class LineChartDrawer {
     }
 
     @discardableResult
+    /// 配置并描绘水平参考线，返回该线是否需要继续绘制标签。
     private func drawHorizontalLineStroke(_ line: HorizontalLine, y: CGFloat, ctx: CGContext) -> Bool {
         ctx.saveGState()
         defer { ctx.restoreGState() }
@@ -765,6 +791,7 @@ class LineChartDrawer {
         return true
     }
 
+    /// 根据标签方向配置绘制水平参考线标签。
     private func drawHorizontalLineLabel(
         _ line: HorizontalLine,
         point: CGPoint,
@@ -797,6 +824,7 @@ class LineChartDrawer {
         }
     }
 
+    /// 在指定锚点绘制单个水平参考线富文本标签。
     private func drawHorizontalLineLabel(
         _ line: HorizontalLine,
         x: CGFloat,
@@ -820,6 +848,7 @@ class LineChartDrawer {
         UIGraphicsPopContext()
     }
 
+    /// 绘制一条裁剪在内容区域内的垂直参考线。
     private func drawVerticalLine(_ line: VerticalLine, ctx: CGContext) {
         guard configureLineStyle(line.lineStyle, ctx: ctx) else { return }
         let x = ptPointFromPoint(point: .init(x: line.x, y: 0)).x
@@ -828,6 +857,7 @@ class LineChartDrawer {
         ctx.strokePath()
     }
 
+    /// 将实线或虚线样式应用到上下文，并返回是否需要描边。
     private func configureLineStyle(_ style: LineStyle, ctx: CGContext) -> Bool {
         switch style {
         case .line(let width, let color):
@@ -844,8 +874,13 @@ class LineChartDrawer {
             return false
         }
     }
-    
-    //绘制圆点和数据详情
+}
+
+// MARK: - Tooltip Selection
+
+extension LineChartDrawer {
+
+    /// 绘制当前选中数据点的圆点、引导线和 Tooltip。
     func drawItemCircle(layer:CALayer,ctx:CGContext,chartModel:ChartModel,data:[ChartPointModel]){
         guard  let item = data.first(where: {$0.style != .normal}) else{return}
         guard case let .circle(radius ,width ,color) =  item.style else{return}
@@ -867,6 +902,7 @@ class LineChartDrawer {
         drawGapTooltip(item: item, ctx: ctx)
     }
 
+    /// 判断绘制点是否位于图表内容区域内。
     private func isInsideChartContent(_ point: CGPoint) -> Bool {
         let right = layer.bounds.width - chartModel.chartContentInsert.right
         let bottom = layer.bounds.height - chartModel.chartContentInsert.bottom
@@ -876,6 +912,7 @@ class LineChartDrawer {
             point.y <= bottom
     }
 
+    /// 绘制选中数据点的高亮圆、竖向引导线和数据 Tooltip。
     private func drawSelectedDataIndicator(
         item: ChartPointModel,
         point: CGPoint,
@@ -904,6 +941,7 @@ class LineChartDrawer {
         drawSelectionGuideLine(atX: point.x, color: guideColor, ctx: ctx)
     }
 
+    /// 绘制选中点的外圈与内圈。
     private func drawSelectionCircle(
         point: CGPoint,
         radius: CGFloat,
@@ -930,6 +968,7 @@ class LineChartDrawer {
         ctx.fillPath()
     }
 
+    /// 从选中点的 X 坐标绘制贯穿内容区的竖向虚线。
     private func drawSelectionGuideLine(atX x: CGFloat, color: UIColor, ctx: CGContext) {
         ctx.setStrokeColor(color.cgColor)
         ctx.setLineWidth(1)
@@ -939,6 +978,7 @@ class LineChartDrawer {
         ctx.strokePath()
     }
 
+    /// 获取数据点格式化内容并绘制普通数据 Tooltip。
     private func drawDataTooltip(item: ChartPointModel, ctx: CGContext) {
         let attributes: [NSAttributedString.Key: Any] = [
             .font: item.detailFont,
@@ -964,6 +1004,7 @@ class LineChartDrawer {
         drawDataTooltipText(text, center: detailPoint, ctx: ctx)
     }
 
+    /// 绘制包含 X、Y 两行富文本的数据 Tooltip。
     private func drawDataTooltipText(_ text: XYAttrModel, center: CGPoint, ctx: CGContext) {
         let contentHeight = text.yAttr.size().height + text.xAttr.size().height
         let contentTop = center.y - contentHeight * 0.5
@@ -981,6 +1022,7 @@ class LineChartDrawer {
         UIGraphicsPopContext()
     }
 
+    /// 绘制 Gap 区域的开始时间和结束时间提示。
     private func drawGapTooltip(item: ChartPointModel, ctx: CGContext) {
         let format = "yyyy/MM/dd HH:mm"
         let leftText = Date(timeIntervalSince1970: item.gapLeft).toString(format: format)
@@ -1003,6 +1045,7 @@ class LineChartDrawer {
     }
     
     //通过数据点获取半透明文案区域中心位置
+    /// 在内容区内约束并返回 Tooltip 的最终中心点。
     func deteminItemDetailCenter(item:ChartPointModel)->CGPoint{
         let point = ptPointFromPoint(point: .init(x: item.x, y: item.y))
         let yOffset:CGFloat = 10
@@ -1021,6 +1064,7 @@ class LineChartDrawer {
         return .init(x: x, y: y)
     }
     
+    /// 根据多行富文本计算 Tooltip 所需尺寸。
     func deteminItemDetaiFrameSize(strs:[NSAttributedString])->CGSize{
         var height:CGFloat = 0
         var width:CGFloat = 0
@@ -1031,8 +1075,13 @@ class LineChartDrawer {
         }
         return .init(width: width+12, height: height+12)
     }
-    
-    //绘制轴线的刻度文本
+}
+
+// MARK: - Axis Labels and Graduations
+
+extension LineChartDrawer {
+
+    /// 绘制底部和右侧坐标轴的刻度文字。
     func drawAxisLable(layer:CALayer,ctx:CGContext,chartModel:ChartModel,data:[ChartPointModel]){
         ctx.saveGState()
         defer { ctx.restoreGState() }
@@ -1041,6 +1090,7 @@ class LineChartDrawer {
         drawRightAxisLabels(ctx: ctx)
     }
 
+    /// 按底部标签样式绘制所有 X 轴刻度文字。
     private func drawBottomAxisLabels(ctx: CGContext) {
         guard case .bottom(let color, let font, let offset) = chartModel.bottomAxisLabelStyel else { return }
         let labels = bottomAxisLabels()
@@ -1066,6 +1116,7 @@ class LineChartDrawer {
         ctx.strokePath()
     }
 
+    /// 根据底部刻度策略生成刻度值和默认显示文字。
     private func bottomAxisLabels() -> [(value: CGFloat, text: String)] {
         switch chartModel.bottomGraduationStepType {
         case .dateAdapt:
@@ -1088,6 +1139,7 @@ class LineChartDrawer {
         }
     }
 
+    /// 将一个底部刻度线段加入当前上下文路径。
     private func addBottomGraduation(atX x: CGFloat, bottomY: CGFloat, ctx: CGContext) {
         let configuration = configureGraduation(chartModel.bottomGraduationType, ctx: ctx)
         guard configuration.isVisible else { return }
@@ -1096,6 +1148,7 @@ class LineChartDrawer {
         ctx.addLine(to: CGPoint(x: x, y: endY))
     }
 
+    /// 按右侧标签样式绘制所有 Y 轴刻度文字。
     private func drawRightAxisLabels(ctx: CGContext) {
         let steps = generateAxisSteps(
             min: chartModel.minY,
@@ -1113,6 +1166,7 @@ class LineChartDrawer {
         ctx.strokePath()
     }
 
+    /// 在内容区域右侧绘制 Y 轴刻度和标签。
     private func drawRightAxisOutsideLabels(
         _ steps: [CGFloat],
         color: UIColor,
@@ -1140,6 +1194,7 @@ class LineChartDrawer {
         }
     }
 
+    /// 在内容区域内侧绘制 Y 轴刻度和标签。
     private func drawRightAxisInsideLabels(
         _ steps: [CGFloat],
         color: UIColor,
@@ -1170,6 +1225,7 @@ class LineChartDrawer {
         }
     }
 
+    /// 将向右延伸的 Y 轴刻度线段加入当前路径。
     private func addOutsideRightGraduation(rightX: CGFloat, y: CGFloat, ctx: CGContext) {
         let configuration = configureGraduation(chartModel.rightGraduationType, ctx: ctx)
         guard configuration.isVisible else { return }
@@ -1178,6 +1234,7 @@ class LineChartDrawer {
         ctx.addLine(to: CGPoint(x: endX, y: y))
     }
 
+    /// 将向内容区内延伸的 Y 轴刻度线段加入当前路径。
     private func addInsideRightGraduation(lineEndX: CGFloat, y: CGFloat, ctx: CGContext) {
         let configuration = configureGraduation(chartModel.rightGraduationType, ctx: ctx)
         guard configuration.isVisible else { return }
@@ -1187,6 +1244,7 @@ class LineChartDrawer {
         ctx.addLine(to: CGPoint(x: lineEndX, y: y))
     }
 
+    /// 将刻度线配置应用到上下文并返回实际刻度长度。
     private func configureGraduation(
         _ type: GraduationType,
         ctx: CGContext
@@ -1207,6 +1265,7 @@ class LineChartDrawer {
         }
     }
 
+    /// 优先使用代理富文本，否则按轴标签配置生成默认刻度文本。
     private func axisGraduationText(
         direction: AxisDirection,
         value: CGFloat,
@@ -1226,6 +1285,7 @@ class LineChartDrawer {
         )
     }
 
+    /// 在 Core Graphics 上下文中按锚点绘制富文本。
     private func drawAttributedText(
         _ text: NSAttributedString,
         point: CGPoint,
@@ -1237,6 +1297,7 @@ class LineChartDrawer {
         UIGraphicsPopContext()
     }
     
+    /// 按通用刻度策略生成指定区间内的轴刻度值。
     func generateAxisSteps(min: CGFloat, max: CGFloat, type: AxisStepType) -> [CGFloat] {
         guard min < max else {
             return []
@@ -1258,6 +1319,7 @@ class LineChartDrawer {
         }
     }
 
+    /// 按固定间距生成刻度，可选择是否对齐到指定基准。
     private func generateDistanceSteps(
         min: CGFloat,
         max: CGFloat,
@@ -1272,6 +1334,7 @@ class LineChartDrawer {
         return result
     }
 
+    /// 生成与基准值对齐且位于显示范围内的固定间距刻度。
     private func generateAlignedDistanceSteps(
         min: CGFloat,
         max: CGFloat,
@@ -1290,12 +1353,14 @@ class LineChartDrawer {
         return result
     }
 
+    /// 判断某个值是否已经与指定间距基准对齐。
     private func isAligned(_ value: CGFloat, to alignment: CGFloat) -> Bool {
         let remainder = value.truncatingRemainder(dividingBy: alignment)
         return abs(remainder) < 0.0001 || abs(remainder - alignment) < 0.0001
     }
 
     /// 按全部原始数据的 X 范围生成固定刻度，并只返回当前可视区内的部分。
+    /// 按全量数据首尾范围等分生成底部轴刻度。
     private func generateBottomAxisStepsWithAllData(count: UInt8) -> [CGFloat] {
         let xValues = chartModel.lineModel.points.map(\.x)
         guard let dataMinX = xValues.min(), let dataMaxX = xValues.max() else {
@@ -1316,6 +1381,7 @@ class LineChartDrawer {
         }
     }
     
+    /// 按当前日期模式生成自适应时间刻度及对应格式。
     func getDateAdaptStamps()->([TimeInterval],format:String){
         var stamps = [TimeInterval]()
         let range = chartModel.maxX - chartModel.minX
@@ -1358,6 +1424,7 @@ class LineChartDrawer {
         return (stamps,dateFormat)
     }
     
+    /// 绘制坐标轴当前显示范围的首尾最大最小值标签。
     func drawAxisMaxMinLable(layer:CALayer,ctx:CGContext,chartModel:ChartModel,data:[ChartPointModel]){
         
         switch chartModel.bottomAxisMaxMinStyel {
@@ -1429,6 +1496,7 @@ class LineChartDrawer {
         }
     }
     
+    /// 绘制当前可视数据的 Y 最小值和最大值标签及辅助虚线。
     func drawAxisDataMaxMinLable(layer:CALayer,ctx:CGContext,chartModel:ChartModel,data:[ChartPointModel]){
         let vasivledata = data.filter({
             ($0.x>=chartModel.minX)&&($0.x<=chartModel.maxX)&&$0.dataType == .data
@@ -1535,6 +1603,7 @@ class LineChartDrawer {
     
 
     
+    /// 计算右侧数据最值标签避免越界和互相重叠后的 Y 坐标。
     func rightAxisDataMaxMinDrawY(visibleData:[ChartPointModel], font:UIFont,insert:UIEdgeInsets,distance:Double)->(Double,Double){
         let strSize = NSAttributedString(string: "00.00", attributes: [.font:font]).size()
         let ys = visibleData.map { $0.y }
@@ -1567,6 +1636,7 @@ class LineChartDrawer {
         return (adjustedMinY, adjustedMaxY)
     }
 
+    /// 在下边界固定最小值标签，并保证两个标签之间的间距。
     private func positionsPinnedToBottom(
         minY: CGFloat,
         maxY: CGFloat,
@@ -1575,6 +1645,7 @@ class LineChartDrawer {
         (Double(minY), Double(maxY >= minY - spacing ? minY - spacing : maxY))
     }
 
+    /// 在上边界固定最大值标签，并保证两个标签之间的间距。
     private func positionsPinnedToTop(
         minY: CGFloat,
         maxY: CGFloat,
@@ -1583,6 +1654,7 @@ class LineChartDrawer {
         (Double(minY <= maxY + spacing ? maxY + spacing : minY), Double(maxY))
     }
     
+    /// 获取水平参考线代理文本，未实现代理时生成默认富文本。
     func horizontalLineAttributedText(_ line: HorizontalLine, color: UIColor, font: UIFont) -> NSAttributedString {
         if let text = chartView.delegate?.lineChartViewHLineFormatAttributeStr?(
             chartView: chartView,
@@ -1598,6 +1670,7 @@ class LineChartDrawer {
         )
     }
 
+    /// 从水平参考线标签样式中提取字体颜色并生成富文本。
     func horizontalLineAttributedText(_ line: HorizontalLine) -> NSAttributedString {
         switch line.lableStyle {
         case .top(let color, let font, _),
@@ -1610,6 +1683,7 @@ class LineChartDrawer {
         }
     }
 
+    /// 计算首尾水平参考线标签避免越界和互相重叠后的 Y 坐标。
     func horizontalLinesMaxMinDrawY(insert:UIEdgeInsets,distance:Double)->(Double,Double){
         guard let firstLine = chartModel.horizontalLines.first,let lastLine = chartModel.horizontalLines.last else{return (0,0)}
         let minLine = firstLine.y < lastLine.y ? firstLine : lastLine
@@ -1646,8 +1720,13 @@ class LineChartDrawer {
         }
         return (miny,maxy)
     }
-    
-    //绘制半透明框
+}
+
+// MARK: - Tooltip Rendering
+
+extension LineChartDrawer {
+
+    /// 在指定中心点绘制 Tooltip 的圆角半透明背景。
     func drawTooltip(
         ctx: CGContext,
         center: CGPoint,
@@ -1671,8 +1750,13 @@ class LineChartDrawer {
         ctx.fillPath()
         
     }
-    
-    
+}
+
+// MARK: - Drawing Utilities
+
+extension LineChartDrawer {
+
+    /// 计算普通字符串在指定字体下的绘制尺寸。
     func getStringSize(str:String,font:UIFont)->CGSize{
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
@@ -1681,7 +1765,7 @@ class LineChartDrawer {
         let size = (str as NSString).size(withAttributes: attrs)
         return size
     }
-    //绘制文本
+    /// 使用指定字体、颜色和锚点绘制普通字符串。
     func drawText(
         _ text: String,
         point: CGPoint,
@@ -1748,7 +1832,7 @@ class LineChartDrawer {
         (text as NSString).draw(at: origin, withAttributes: attrs)
     }
     
-    //绘制文本
+    /// 使用锚点、背景和内边距绘制富文本，并返回背景尺寸。
     func drawText(
         _ text: NSAttributedString,
         point: CGPoint,
@@ -1849,6 +1933,7 @@ class LineChartDrawer {
         return backgroundSize
     }
     
+    /// 将数据坐标转换为图表内容区域内的视图坐标。
     func ptPointFromPoint(point:CGPoint)->CGPoint{
         let x = chartModel.chartContentInsert.left+(point.x - chartModel.minX)/(chartModel.maxX-chartModel.minX)*(layer.bounds.width - chartModel.chartContentInsert.left - chartModel.chartContentInsert.right)
         let y = layer.bounds.height - (chartModel.chartContentInsert.bottom+(point.y - chartModel.minY)/(chartModel.maxY-chartModel.minY)*(layer.bounds.height - chartModel.chartContentInsert.bottom - chartModel.chartContentInsert.top))
@@ -1869,8 +1954,11 @@ class LineChartDrawer {
     
 }
 
+// MARK: - Axis Step Data Processing
+
 extension LineChartDrawer{
     
+    /// 按固定数值步长生成闭区间内的全部刻度。
     func getTicks(min: Double, max: Double, step: Double) -> [Double] {
         guard step > 0 else { return [] }
         guard min <= max else { return [] }
@@ -1888,6 +1976,7 @@ extension LineChartDrawer{
         return ticks
     }
     
+    /// 按日历单位对齐并生成指定时间范围内的时间轴刻度。
     //获取时间轴刻度
     func alignedTimestamps(
         start: TimeInterval,

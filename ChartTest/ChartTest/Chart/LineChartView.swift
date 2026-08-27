@@ -59,33 +59,67 @@ import UIKit
     private var lastDecelerationTimestamp: CFTimeInterval = 0
     private let decelerationStartVelocityThreshold: CGFloat = 120
     private let decelerationStopVelocityThreshold: CGFloat = 5
-    //重绘视图
+
+    // MARK: - Lifecycle and Rendering
+
+    /// 在 Core Animation 提供的上下文中更新模型并完成整张图表绘制。
     override func draw(_ layer: CALayer, in ctx: CGContext) {
         super.draw(layer, in: ctx)
         dealModels()
         drawer.draw(layer: layer,ctx: ctx, chartModel: chartModel)
     }
+
+    /// 保留 UIView 的矩形绘制入口，由图层代理绘制入口负责实际绘制。
     override func draw(_ rect: CGRect) {
         super.draw(rect)
     }
 
+    /// 用户开始直接触摸时停止仍在运行的惯性动画。
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         stopDeceleration()
         super.touchesBegan(touches, with: event)
     }
 
+    /// 创建图表视图并安装点击、拖动和缩放手势。
     override init(frame: CGRect) {
         super.init(frame: frame)
         addTapGesture()
         setupPanGesture()
         setupPinchGesture()
     }
+
+    /// Storyboard 初始化暂未支持。
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    /// 视图释放前停止 CADisplayLink，避免惯性回调继续触发。
+    deinit {
+        stopDeceleration()
+    }
+
+    /// 仅允许水平方向明显大于垂直方向的拖动手势开始识别。
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let pan = gestureRecognizer as? UIPanGestureRecognizer,pan.view == self else {
+            return true
+        }
+        let velocity = pan.velocity(in: self)
+        // 横向滑动才触发
+        return abs(velocity.x) > abs(velocity.y)
+    }
     
+    /// 重新处理当前数据并请求视图重绘。
     func reloadData() {
         dealData()
         setNeedsDisplay()
     }
+}
 
+// MARK: - Data Processing
+
+extension LineChartView {
+
+    /// 排序原始数据、初始化显示范围并通知相关代理。
     func dealData(){
         let xs = chartModel.lineModel.points.map { $0.x }
         let now = Date().timeIntervalSince1970
@@ -99,6 +133,7 @@ import UIKit
         delegate?.lineChartViewXRangeChanged?(chartView: self, min: chartModel.minX, max: chartModel.maxX)
     }
 
+    /// 根据当前可视范围生成最终参与绘制的数据模型。
     func dealModels(){
         let visibleData = visibleDataForCurrentRange()
         updateYRange(using: visibleData)
@@ -122,6 +157,7 @@ import UIKit
         return Array(points[startIndex...endIndex])
     }
 
+    /// 返回当前曲线算法在可视区两侧需要保留的参考点数量。
     private func curveReferencePointCount() -> Int {
         switch chartModel.lineModel.datalineStyle {
         case .monotoneCubic, .catmullRom:
@@ -131,12 +167,14 @@ import UIKit
         }
     }
 
+    /// 使用可视数据更新图表的 Y 轴范围。
     private func updateYRange(using visibleData: [ChartPointModel]) {
         let range = yRange(using: visibleData)
         chartModel.minY = range.min
         chartModel.maxY = range.max
     }
 
+    /// 按 Y 轴范围配置计算本次绘制使用的最小值和最大值。
     private func yRange(using visibleData: [ChartPointModel]) -> (min: CGFloat, max: CGFloat) {
         switch chartModel.yRangeType {
         case .selfAdaptAll:
@@ -163,6 +201,7 @@ import UIKit
         }
     }
 
+    /// 根据 Gap 配置更新当前可视范围内的空数据区域。
     private func updateGapAreas(using visibleData: [ChartPointModel]) {
         switch chartModel.gapStyle {
         case .none:
@@ -172,13 +211,14 @@ import UIKit
         }
     }
 
+    /// 清空 Gap 数据，并取消已经失效的 Gap 选中项。
     private func clearGapData() {
         chartModel.lineModel.emptyAreas.removeAll()
         guard chartModel.tapedItem?.dataType == .gap else { return }
         chartModel.tapedItem = nil
     }
 
-    //通过两点的距离获取空数据区域
+    /// 找出相邻点 X 距离超过阈值的区间并转换为 Gap 模型。
     func filterPointsByXDistance(_ points: [ChartPointModel], threshold: CGFloat) -> [horizontalEmptyAreaModel] {
         
         guard threshold > 0, points.count > 1 else { return [] }
@@ -264,6 +304,7 @@ import UIKit
         return result
     }
 
+    /// 计算指定索引区间内数据点的平均坐标。
     private func averagePoint(
         in data: [ChartPointModel],
         range: Range<Int>,
@@ -275,6 +316,7 @@ import UIKit
         return CGPoint(x: averageX, y: averageY)
     }
 
+    /// 在候选桶中选择与前一点和下一桶均值构成最大三角形的点。
     private func largestTrianglePointIndex(
         in data: [ChartPointModel],
         candidateRange: Range<Int>,
@@ -298,6 +340,7 @@ import UIKit
         return selectedIndex
     }
 
+    /// 返回降采样过程中必须保留的选中点和 Gap 点。
     private func preservedPoints(
         in data: [ChartPointModel],
         range: Range<Int>
@@ -308,6 +351,7 @@ import UIKit
         }
     }
 
+    /// 将极值点追加到结果中，并避免同一个模型被重复添加。
     private func appendIfMissing(
         _ point: ChartPointModel?,
         to result: inout [ChartPointModel]
@@ -317,15 +361,12 @@ import UIKit
     }
 
     
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
+}
 
-    deinit {
-        stopDeceleration()
-    }
+// MARK: - Visible Range
 
-    
+extension LineChartView {
+
     /// 设置窗口最大最小X
     /// - Parameters:
     ///   - min: 最小X
@@ -334,10 +375,12 @@ import UIKit
         updateXRange(min: min, max: max, isUserInteraction: false)
     }
 
+    /// 更新由手势交互产生的可视 X 轴范围。
     private func changeXRangeByUserInteraction(min: Double, max: Double) {
         updateXRange(min: min, max: max, isUserInteraction: true)
     }
 
+    /// 统一约束和应用 X 轴范围，并发送对应的范围变化回调。
     private func updateXRange(min: Double, max: Double, isUserInteraction: Bool) {
         let range = constrainedXRange(min: min, max: max)
         chartModel.minX = range.min
@@ -362,6 +405,7 @@ import UIKit
         }
     }
 
+    /// 通知普通范围变化，并在手动交互时额外通知交互范围变化。
     private func notifyXRangeChanged(isUserInteraction: Bool) {
         delegate?.lineChartViewXRangeChanged?(chartView: self, min: chartModel.minX, max: chartModel.maxX)
         guard isUserInteraction else { return }
@@ -371,7 +415,7 @@ import UIKit
             max: chartModel.maxX
         )
     }
-    //外部设置模式的时候自动展示当前位置合适的范围
+    /// 切换日期模式，并按该模式更新当前显示时间跨度。
     func changeDateMode(mode:DateMode){
         chartModel.dateMode = mode
         switch chartModel.dateMode {
@@ -393,7 +437,7 @@ import UIKit
     }
 
     
-    //根据显示范围自定确定日期显示模式
+    /// 根据当前 X 轴跨度自动选择日期显示模式。
     private func autoChangeDateMode(){
         let range = chartModel.maxX - chartModel.minX
         if range <= 3600{
@@ -409,6 +453,13 @@ import UIKit
         }
         self.delegate?.lineChartViewDateModeChanged?(chartView: self, mode: chartModel.dateMode)
     }
+}
+
+// MARK: - Tooltip Selection
+
+extension LineChartView {
+
+    /// 安装用于选择或关闭 Tooltip 的点击手势。
     private func addTapGesture(){
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
         addGestureRecognizer(tap)
@@ -421,6 +472,7 @@ import UIKit
         selectNearestItem(at: location)
     }
 
+    /// 点击落在当前 Tooltip 内时取消选中并返回 true。
     private func dismissTapedItemIfNeeded(at location: CGPoint) -> Bool {
         guard let item = chartModel.tapedItem, item.style != .normal else { return false }
         guard tapedItemDetailFrame(item).contains(location) else { return false }
@@ -430,6 +482,7 @@ import UIKit
         return true
     }
 
+    /// 选择与触摸位置 X 坐标最近的数据点并显示 Tooltip。
     private func selectNearestItem(at location: CGPoint) {
         let dataPoint = dataPointFromPointInView(point: location)
         let item = nearestItem(in: chartModel.lineModel.pointsShouldDraw, to: dataPoint.x)
@@ -439,6 +492,7 @@ import UIKit
         setNeedsDisplay()
     }
 
+    /// 计算指定选中项对应 Tooltip 的实际视图区域。
     private func tapedItemDetailFrame(_ item: ChartPointModel) -> CGRect {
         let center = drawer.deteminItemDetailCenter(item: item)
         return CGRect(
@@ -465,8 +519,13 @@ import UIKit
             abs($0.x - x) < abs($1.x - x)
         }
     }
+}
 
-    
+// MARK: - Gestures
+
+extension LineChartView {
+
+    /// 安装负责 Tooltip 拖动和图表平移的 Pan 手势。
     private func setupPanGesture() {
         let panGesture = UIPanGestureRecognizer(
             target: self,
@@ -476,15 +535,7 @@ import UIKit
         panGesture.delegate = self
         self.isUserInteractionEnabled = true
     }
-    //滑动手势只有左右滑动的时候生效
-    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard let pan = gestureRecognizer as? UIPanGestureRecognizer,pan.view == self else {
-            return true
-        }
-        let velocity = pan.velocity(in: self)
-        // 横向滑动才触发
-        return abs(velocity.x) > abs(velocity.y)
-    }
+    /// 根据 Pan 手势状态分发开始、变化、结束和取消逻辑。
     @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
         switch gesture.state {
         case .began:
@@ -500,6 +551,7 @@ import UIKit
         }
     }
 
+    /// 开始拖动时判断本次手势操作 Tooltip 还是平移图表。
     private func beginPan(_ gesture: UIPanGestureRecognizer) {
         stopDeceleration()
         guard let item = chartModel.tapedItem, item.style != .normal else {
@@ -509,6 +561,7 @@ import UIKit
         isLabelPaning = tapedItemDetailFrame(item).contains(gesture.location(in: self))
     }
 
+    /// 拖动过程中更新 Tooltip 选中项或移动图表可视范围。
     private func changePan(_ gesture: UIPanGestureRecognizer) {
         guard !isLabelPaning else {
             selectNearestItem(at: gesture.location(in: self))
@@ -519,6 +572,7 @@ import UIKit
         _ = shiftVisibleRange(by: dataOffsetFromViewTranslation(translation.x))
     }
 
+    /// 结束图表拖动后按配置启动惯性滑动。
     private func endPan(_ gesture: UIPanGestureRecognizer) {
         let wasPanningLabel = isLabelPaning
         isLabelPaning = false
@@ -526,11 +580,13 @@ import UIKit
         startDeceleration(with: gesture.velocity(in: self).x)
     }
 
+    /// 取消拖动状态并立即停止惯性滑动。
     private func cancelPan() {
         isLabelPaning = false
         stopDeceleration()
     }
 
+    /// 安装用于缩放 X 轴范围的 Pinch 手势。
     private func setupPinchGesture() {
         // 创建 Pinch 手势识别器
         let pinchGesture = UIPinchGestureRecognizer(
@@ -541,6 +597,7 @@ import UIKit
         self.addGestureRecognizer(pinchGesture)
     }
 
+    /// 根据 Pinch 手势状态分发缩放开始和变化逻辑。
     @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
         switch gesture.state {
         case .began:
@@ -552,6 +609,7 @@ import UIKit
         }
     }
 
+    /// 记录缩放锚点和手势开始时的 X 轴范围。
     private func beginPinch(_ gesture: UIPinchGestureRecognizer) {
         stopDeceleration()
         pinchLocation = gesture.location(in: self)
@@ -559,6 +617,7 @@ import UIKit
         tempMinX = chartModel.minX
     }
 
+    /// 围绕缩放锚点计算并应用新的 X 轴范围。
     private func changePinch(_ gesture: UIPinchGestureRecognizer) {
         let locationX = dataX(at: pinchLocation, minX: tempMinX, maxX: tempMaxX)
         let scale = 1 / gesture.scale
@@ -570,6 +629,7 @@ import UIKit
         changeXRangeByUserInteraction(min: range.min, max: range.max)
     }
 
+    /// 将视图坐标中的触摸位置换算为指定范围内的数据 X 值。
     private func dataX(at location: CGPoint, minX: CGFloat, maxX: CGFloat) -> CGFloat {
         let contentWidth = bounds.width - chartModel.chartContentInsert.left - chartModel.chartContentInsert.right
         guard contentWidth > 0 else { return minX }
@@ -577,6 +637,7 @@ import UIKit
         return ratio * (maxX - minX) + minX
     }
 
+    /// 当缩放结果过小时，围绕锚点恢复到允许的最小范围宽度。
     private func rangeRespectingMinimumWidth(
         _ range: (min: CGFloat, max: CGFloat),
         anchorX: CGFloat
@@ -592,12 +653,14 @@ import UIKit
         return (minX, minX + minimumWidth)
     }
 
+    /// 将屏幕上的水平位移换算为数据坐标中的 X 偏移量。
     private func dataOffsetFromViewTranslation(_ translationX: CGFloat) -> Double {
         guard self.layer.bounds.width > 0 else { return 0 }
         return Double((translationX / self.layer.bounds.width) * CGFloat(chartModel.maxX - chartModel.minX))
     }
 
     @discardableResult
+    /// 按数据偏移移动可视范围，并返回是否完整应用了本次移动。
     private func shiftVisibleRange(by dataOffset: Double) -> Bool {
         let newMinX = chartModel.minX - dataOffset
         let newMaxX = chartModel.maxX - dataOffset
@@ -619,6 +682,7 @@ import UIKit
         }
     }
 
+    /// 将待移动范围限制在首尾数据点之间。
     private func shiftRangeWithinDataBounds(newMinX: CGFloat, newMaxX: CGFloat) -> Bool {
         let lowerBound = chartModel.lineModel.points.first?.x ?? newMinX
         let upperBound = chartModel.lineModel.points.last?.x ?? newMaxX
@@ -630,6 +694,7 @@ import UIKit
         )
     }
 
+    /// 在给定上下边界内移动范围，越界时吸附到对应边界。
     private func shiftRange(
         newMinX: CGFloat,
         newMaxX: CGFloat,
@@ -648,6 +713,7 @@ import UIKit
         return true
     }
 
+    /// 将当前范围整体移动指定距离以完成边界吸附。
     private func applyBoundaryShift(_ distance: CGFloat) {
         guard distance != 0 else { return }
         changeXRangeByUserInteraction(
@@ -656,6 +722,7 @@ import UIKit
         )
     }
 
+    /// 使用手指离开时的速度启动横向惯性滑动。
     private func startDeceleration(with velocityX: CGFloat) {
         stopDeceleration()
         guard chartModel.enableDeceleration else { return }
@@ -668,6 +735,7 @@ import UIKit
         decelerationDisplayLink = displayLink
     }
 
+    /// 停止惯性计时器并清空当前减速状态。
     private func stopDeceleration() {
         decelerationDisplayLink?.invalidate()
         decelerationDisplayLink = nil
@@ -675,6 +743,7 @@ import UIKit
         lastDecelerationTimestamp = 0
     }
 
+    /// 在每一帧根据速度移动范围并按系统减速率衰减速度。
     @objc private func handleDecelerationTick(_ displayLink: CADisplayLink) {
         if lastDecelerationTimestamp == 0 {
             lastDecelerationTimestamp = displayLink.timestamp
