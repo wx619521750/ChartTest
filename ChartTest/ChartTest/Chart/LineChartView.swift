@@ -59,6 +59,17 @@ import UIKit
     private var lastDecelerationTimestamp: CFTimeInterval = 0
     private let decelerationStartVelocityThreshold: CGFloat = 120
     private let decelerationStopVelocityThreshold: CGFloat = 5
+    // 采样缓存覆盖当前窗口及左右各一屏，平移期间复用同一批采样点。
+    private var sampledPointsCache: [ChartPointModel] = []
+    private var samplingCacheMinX: CGFloat?
+    private var samplingCacheMaxX: CGFloat?
+    private var samplingBaseVisibleRange: CGFloat = 0
+    private var samplingSourceCount = 0
+    private var samplingSourceFirstIdentifier: ObjectIdentifier?
+    private var samplingSourceLastIdentifier: ObjectIdentifier?
+    private var isPinchingChart = false
+    private let samplingTargetPointCount = 200
+    private let samplingOverscanScreenCount: CGFloat = 1
 
     // MARK: - Lifecycle and Rendering
 
@@ -127,6 +138,7 @@ extension LineChartView {
         chartModel.minX = xs.min() ?? now
         chartModel.maxX = xs.max() ?? now
         chartModel.lineModel.points.sort(by: {$0.x<$1.x})
+        invalidateSamplingCache()
         dealModels()
         changeDateMode(mode: chartModel.dateMode)
         delegate?.lineChartViewDateModeChanged?(chartView: self, mode: chartModel.dateMode)
@@ -139,19 +151,29 @@ extension LineChartView {
         updateYRange(using: visibleData)
         updateGapAreas(using: visibleData)
         delegate?.lineChartViewYRangeChanged?(chartView: self, min: chartModel.minY, max: chartModel.maxY)
-        chartModel.lineModel.pointsShouldDraw = resampleLTTB(data: visibleData, threshold: 200)
+        chartModel.lineModel.pointsShouldDraw = sampledVisibleData(preservingPointsFrom: visibleData)
         guard case .distance = chartModel.gapStyle else { return }
         addGapModel()
     }
 
     /// 获取当前 X 轴窗口内的数据，并为平滑曲线保留额外参考点。
     private func visibleDataForCurrentRange() -> [ChartPointModel] {
-        let points = chartModel.lineModel.points
+        points(
+            in: chartModel.minX...chartModel.maxX,
+            from: chartModel.lineModel.points
+        )
+    }
+
+    /// 从指定有序数据中截取范围内的点，并保留曲线计算所需的边界参考点。
+    private func points(
+        in range: ClosedRange<CGFloat>,
+        from points: [ChartPointModel]
+    ) -> [ChartPointModel] {
         guard !points.isEmpty else { return [] }
 
         let extraReferenceCount = curveReferencePointCount() - 1
-        let leftIndex = points.lastIndex(where: { $0.x <= chartModel.minX }) ?? 0
-        let rightIndex = points.firstIndex(where: { $0.x >= chartModel.maxX }) ?? (points.count - 1)
+        let leftIndex = max(0, upperBoundIndex(for: range.lowerBound, in: points) - 1)
+        let rightIndex = min(points.count - 1, lowerBoundIndex(for: range.upperBound, in: points))
         let startIndex = max(0, leftIndex - extraReferenceCount)
         let endIndex = min(points.count - 1, rightIndex + extraReferenceCount)
         return Array(points[startIndex...endIndex])
@@ -254,14 +276,96 @@ extension LineChartView {
         chartModel.lineModel.pointsShouldDraw.sort(by: {$0.x<$1.x})
     }
 
-    
+    /// 清空采样缓存，使下一次绘制按最新数据和范围重新采样。
+    private func invalidateSamplingCache() {
+        sampledPointsCache.removeAll(keepingCapacity: true)
+        samplingCacheMinX = nil
+        samplingCacheMaxX = nil
+        samplingBaseVisibleRange = 0
+        samplingSourceCount = 0
+        samplingSourceFirstIdentifier = nil
+        samplingSourceLastIdentifier = nil
+    }
 
-    /// 数据量多的时候重载样
+    /// 返回当前可视范围对应的缓存采样点，并补回未被采样选中的 Tooltip 数据点。
+    private func sampledVisibleData(preservingPointsFrom visibleData: [ChartPointModel]) -> [ChartPointModel] {
+        ensureSamplingCache()
+        guard !sampledPointsCache.isEmpty else { return visibleData }
+
+        var result = points(
+            in: chartModel.minX...chartModel.maxX,
+            from: sampledPointsCache
+        )
+        guard let selectedItem = chartModel.tapedItem,
+              selectedItem.dataType == .data,
+              selectedItem.style != .normal,
+              visibleData.contains(where: { $0 === selectedItem }),
+              !result.contains(where: { $0 === selectedItem }) else { return result }
+        let insertionIndex = lowerBoundIndex(for: selectedItem.x, in: result)
+        result.insert(selectedItem, at: insertionIndex)
+        return result
+    }
+
+    /// 在数据源或显示窗口超出缓存条件时重建扩展范围采样缓存。
+    private func ensureSamplingCache() {
+        guard !isSamplingCacheValid() else { return }
+        rebuildSamplingCache()
+    }
+
+    /// 判断当前数据源、可视范围和缩放比例是否仍可复用现有缓存。
+    private func isSamplingCacheValid() -> Bool {
+        let source = chartModel.lineModel.points
+        guard !sampledPointsCache.isEmpty,
+              samplingSourceCount == source.count,
+              samplingSourceFirstIdentifier == source.first.map({ ObjectIdentifier($0) }),
+              samplingSourceLastIdentifier == source.last.map({ ObjectIdentifier($0) }),
+              let cacheMinX = samplingCacheMinX,
+              let cacheMaxX = samplingCacheMaxX else { return false }
+
+        let visibleRange = chartModel.maxX - chartModel.minX
+        let tolerance = max(visibleRange * 0.000001, 0.0001)
+        guard chartModel.minX >= cacheMinX - tolerance,
+              chartModel.maxX <= cacheMaxX + tolerance else { return false }
+        guard !isPinchingChart, samplingBaseVisibleRange > 0 else { return true }
+        let scale = visibleRange / samplingBaseVisibleRange
+        return scale >= 0.5 && scale <= 2
+    }
+
+    /// 对当前窗口左右各扩展一屏并生成一次固定的 LTTB 采样缓存。
+    private func rebuildSamplingCache() {
+        let source = chartModel.lineModel.points
+        samplingSourceCount = source.count
+        samplingSourceFirstIdentifier = source.first.map { ObjectIdentifier($0) }
+        samplingSourceLastIdentifier = source.last.map { ObjectIdentifier($0) }
+
+        let visibleRange = chartModel.maxX - chartModel.minX
+        guard !source.isEmpty, visibleRange > 0 else {
+            sampledPointsCache.removeAll(keepingCapacity: true)
+            samplingCacheMinX = nil
+            samplingCacheMaxX = nil
+            samplingBaseVisibleRange = 0
+            return
+        }
+
+        let overscanDistance = visibleRange * samplingOverscanScreenCount
+        let cacheMinX = chartModel.minX - overscanDistance
+        let cacheMaxX = chartModel.maxX + overscanDistance
+        let expandedData = points(in: cacheMinX...cacheMaxX, from: source)
+        let screenCount = 1 + samplingOverscanScreenCount * 2
+        let threshold = Int(ceil(CGFloat(samplingTargetPointCount) * screenCount))
+
+        sampledPointsCache = resampleLTTB(data: expandedData, threshold: threshold)
+        samplingCacheMinX = cacheMinX
+        samplingCacheMaxX = cacheMaxX
+        samplingBaseVisibleRange = visibleRange
+    }
+
+    /// 对扩展可视范围执行一次 LTTB，结果会一直复用到缓存失效。
     /// - Parameters:
-    ///   - data: 总数据
-    ///   - threshold: 最后剩余数据个数
-    /// - Returns: 最后剩余数据数组
-    func resampleLTTB(
+    ///   - data: 扩展可视范围内的原始数据。
+    ///   - threshold: 扩展范围内保留的目标点数。
+    /// - Returns: 当前缓存周期内保持不变的采样结果。
+    private func resampleLTTB(
         data: [ChartPointModel],
         threshold: Int
     ) -> [ChartPointModel] {
@@ -273,14 +377,15 @@ extension LineChartView {
         var previousSelectedIndex = 0
         
         for i in 0..<(threshold - 2) {
-            let rangeStart = Int(Double(i + 1) * bucketSize) + 1
-            let rangeEnd = Int(Double(i + 2) * bucketSize) + 1
-            let nextEnd = Int(Double(i + 3) * bucketSize) + 1
-            let candidateRange = rangeStart..<min(rangeEnd, data.count)
+            let candidateStart = Int(Double(i) * bucketSize) + 1
+            let candidateEnd = min(Int(Double(i + 1) * bucketSize) + 1, data.count - 1)
+            let averageStart = Int(Double(i + 1) * bucketSize) + 1
+            let averageEnd = min(Int(Double(i + 2) * bucketSize) + 1, data.count)
+            let candidateRange = candidateStart..<candidateEnd
+            let averageRange = averageStart..<averageEnd
             let averagePoint = averagePoint(
                 in: data,
-                range: rangeStart..<min(nextEnd, data.count),
-                divisor: nextEnd - rangeStart
+                range: averageRange
             )
             let selectedIndex = largestTrianglePointIndex(
                 in: data,
@@ -289,31 +394,29 @@ extension LineChartView {
                 averagePoint: averagePoint
             )
 
-            result.append(contentsOf: preservedPoints(in: data, range: candidateRange))
             result.append(data[selectedIndex])
-            let selectedPoint = data[selectedIndex]
-            previousSelectedIndex = data.firstIndex {
-                $0.x == selectedPoint.x && $0.y == selectedPoint.y
-            } ?? selectedIndex
+            previousSelectedIndex = selectedIndex
         }
         
         result.append(lastPoint)
-        appendIfMissing(data.min(by: { $0.y < $1.y }), to: &result)
-        appendIfMissing(data.max(by: { $0.y < $1.y }), to: &result)
-        result.sort { $0.x < $1.x }
+        insertIfMissing(data.min(by: { $0.y < $1.y }), into: &result)
+        insertIfMissing(data.max(by: { $0.y < $1.y }), into: &result)
         return result
     }
 
     /// 计算指定索引区间内数据点的平均坐标。
     private func averagePoint(
         in data: [ChartPointModel],
-        range: Range<Int>,
-        divisor: Int
+        range: Range<Int>
     ) -> CGPoint {
-        let divisor = CGFloat(divisor)
-        let averageX = data[range].map(\.x).reduce(0, +) / divisor
-        let averageY = data[range].map(\.y).reduce(0, +) / divisor
-        return CGPoint(x: averageX, y: averageY)
+        var totalX: CGFloat = 0
+        var totalY: CGFloat = 0
+        for index in range {
+            totalX += data[index].x
+            totalY += data[index].y
+        }
+        let count = CGFloat(range.count)
+        return CGPoint(x: totalX / count, y: totalY / count)
     }
 
     /// 在候选桶中选择与前一点和下一桶均值构成最大三角形的点。
@@ -340,24 +443,44 @@ extension LineChartView {
         return selectedIndex
     }
 
-    /// 返回降采样过程中必须保留的选中点和 Gap 点。
-    private func preservedPoints(
-        in data: [ChartPointModel],
-        range: Range<Int>
-    ) -> [ChartPointModel] {
-        data[range].filter { point in
-            let isSelectedPoint = point.x == chartModel.tapedItem?.x && chartModel.tapedItem?.style != .normal
-            return isSelectedPoint || point.dataType == .gap
-        }
-    }
-
-    /// 将极值点追加到结果中，并避免同一个模型被重复添加。
-    private func appendIfMissing(
+    /// 将极值点按 X 顺序插入结果，并避免同一个模型被重复添加。
+    private func insertIfMissing(
         _ point: ChartPointModel?,
-        to result: inout [ChartPointModel]
+        into result: inout [ChartPointModel]
     ) {
         guard let point, !result.contains(where: { $0 === point }) else { return }
-        result.append(point)
+        let insertionIndex = lowerBoundIndex(for: point.x, in: result)
+        result.insert(point, at: insertionIndex)
+    }
+
+    /// 返回第一个 X 大于等于目标值的数据索引。
+    private func lowerBoundIndex(for x: CGFloat, in points: [ChartPointModel]) -> Int {
+        var lower = 0
+        var upper = points.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if points[middle].x < x {
+                lower = middle + 1
+            } else {
+                upper = middle
+            }
+        }
+        return lower
+    }
+
+    /// 返回第一个 X 大于目标值的数据索引。
+    private func upperBoundIndex(for x: CGFloat, in points: [ChartPointModel]) -> Int {
+        var lower = 0
+        var upper = points.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if points[middle].x <= x {
+                lower = middle + 1
+            } else {
+                upper = middle
+            }
+        }
+        return lower
     }
 
     
@@ -604,6 +727,8 @@ extension LineChartView {
             beginPinch(gesture)
         case .changed:
             changePinch(gesture)
+        case .ended, .cancelled, .failed:
+            endPinch()
         default:
             break
         }
@@ -612,6 +737,7 @@ extension LineChartView {
     /// 记录缩放锚点和手势开始时的 X 轴范围。
     private func beginPinch(_ gesture: UIPinchGestureRecognizer) {
         stopDeceleration()
+        isPinchingChart = true
         pinchLocation = gesture.location(in: self)
         tempMaxX = chartModel.maxX
         tempMinX = chartModel.minX
@@ -627,6 +753,13 @@ extension LineChartView {
         )
         let range = rangeRespectingMinimumWidth(proposedRange, anchorX: locationX)
         changeXRangeByUserInteraction(min: range.min, max: range.max)
+    }
+
+    /// 缩放结束后按最终范围重建一次采样缓存。
+    private func endPinch() {
+        isPinchingChart = false
+        invalidateSamplingCache()
+        setNeedsDisplay()
     }
 
     /// 将视图坐标中的触摸位置换算为指定范围内的数据 X 值。
