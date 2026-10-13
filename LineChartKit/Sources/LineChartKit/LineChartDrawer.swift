@@ -986,7 +986,7 @@ extension LineChartDrawer {
         ]
         let defaultText = XYAttrModel(
             xAttr: NSAttributedString(
-                string: Date(timeIntervalSince1970: item.x).toString(format: "yyyy/MM/dd HH:mm"),
+                string: LineChartDateFormatter.string(from: item.x, format: "yyyy/MM/dd HH:mm"),
                 attributes: attributes
             ),
             yAttr: NSAttributedString(string: String(format: "%.1f", item.y), attributes: attributes)
@@ -1025,8 +1025,8 @@ extension LineChartDrawer {
     /// 绘制 Gap 区域的开始时间和结束时间提示。
     private func drawGapTooltip(item: ChartPointModel, ctx: CGContext) {
         let format = "yyyy/MM/dd HH:mm"
-        let leftText = Date(timeIntervalSince1970: item.gapLeft).toString(format: format)
-        let rightText = Date(timeIntervalSince1970: item.gapRight).toString(format: format)
+        let leftText = LineChartDateFormatter.string(from: item.gapLeft, format: format)
+        let rightText = LineChartDateFormatter.string(from: item.gapRight, format: format)
         let attributes: [NSAttributedString.Key: Any] = [
             .font: item.detailFont,
             .foregroundColor: item.detailColor
@@ -1122,7 +1122,7 @@ extension LineChartDrawer {
         case .dateAdapt:
             let result = getDateAdaptStamps()
             return result.0.map {
-                ($0, Date(timeIntervalSince1970: $0).toString(format: result.format))
+                ($0, LineChartDateFormatter.string(from: $0, format: result.format))
             }
         case .seprateCountWithAllData(let count):
             return generateBottomAxisStepsWithAllData(count: count).map {
@@ -1437,7 +1437,7 @@ extension LineChartDrawer {
                 x: chartModel.minX,
                 color: color,
                 font: font
-            ) ?? NSAttributedString(string: Date(timeIntervalSince1970: chartModel.minX).toString(format: "yyyy-MM-dd HH:mm:ss"), attributes: [.foregroundColor:color,.font:font])
+            ) ?? NSAttributedString(string: LineChartDateFormatter.string(from: chartModel.minX, format: "yyyy-MM-dd HH:mm:ss"), attributes: [.foregroundColor:color,.font:font])
             UIGraphicsPushContext(ctx)
             drawText(minstr, point: CGPoint.init(x: minx, y: miny), anchor: .minxmaxy, clampToChartContent: false)
             UIGraphicsPopContext()
@@ -1449,7 +1449,7 @@ extension LineChartDrawer {
                 x: chartModel.maxX,
                 color: color,
                 font: font
-            ) ?? NSAttributedString(string: Date(timeIntervalSince1970: chartModel.maxX).toString(format: "yyyy-MM-dd HH:mm:ss"), attributes: [.foregroundColor:color,.font:font])
+            ) ?? NSAttributedString(string: LineChartDateFormatter.string(from: chartModel.maxX, format: "yyyy-MM-dd HH:mm:ss"), attributes: [.foregroundColor:color,.font:font])
             UIGraphicsPushContext(ctx)
             drawText(maxstr, point: CGPoint.init(x: maxx, y: maxy), anchor: .maxxmaxy, clampToChartContent: false)
             UIGraphicsPopContext()
@@ -2085,5 +2085,15 @@ extension TimeIntervalStep {
              .months(let v):
             return v
         }
+    }
+}
+
+/// Package-private date formatting helper that avoids requiring a global Date extension.
+private enum LineChartDateFormatter {
+    /// Formats a Unix timestamp using the current calendar and locale.
+    static func string(from timestamp: TimeInterval, format: String) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = format
+        return formatter.string(from: Date(timeIntervalSince1970: timestamp))
     }
 }

@@ -6,7 +6,7 @@
 //
 
 import UIKit
-
+import LineChartKit
 class ViewController: UIViewController,SegmentViewDelegate,LineChartViewDelegate {
 
     override func viewDidLoad() {

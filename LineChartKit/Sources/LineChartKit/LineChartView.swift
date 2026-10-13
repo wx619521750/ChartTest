@@ -7,7 +7,7 @@
 
 import UIKit
 
-@objc protocol LineChartViewDelegate:NSObjectProtocol{
+@objc public protocol LineChartViewDelegate:NSObjectProtocol{
     //日历模式变更回调
     @objc optional func lineChartViewDateModeChanged(chartView:LineChartView,mode:DateMode)
     //显示窗口最大最小X值回调
@@ -37,10 +37,10 @@ import UIKit
 }
 
 
-@objcMembers class LineChartView: UIView,UIGestureRecognizerDelegate {
-    weak var delegate:LineChartViewDelegate?
+@objcMembers public class LineChartView: UIView,UIGestureRecognizerDelegate {
+    public weak var delegate:LineChartViewDelegate?
     private lazy var drawer = LineChartDrawer(chartView: self)
-    var chartModel = ChartModel(){
+    public var chartModel = ChartModel(){
         didSet{
             dealData()
         }
@@ -74,25 +74,25 @@ import UIKit
     // MARK: - Lifecycle and Rendering
 
     /// 在 Core Animation 提供的上下文中更新模型并完成整张图表绘制。
-    override func draw(_ layer: CALayer, in ctx: CGContext) {
+    public override func draw(_ layer: CALayer, in ctx: CGContext) {
         super.draw(layer, in: ctx)
         dealModels()
         drawer.draw(layer: layer,ctx: ctx, chartModel: chartModel)
     }
 
     /// 保留 UIView 的矩形绘制入口，由图层代理绘制入口负责实际绘制。
-    override func draw(_ rect: CGRect) {
+    public override func draw(_ rect: CGRect) {
         super.draw(rect)
     }
 
     /// 用户开始直接触摸时停止仍在运行的惯性动画。
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+    public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         stopDeceleration()
         super.touchesBegan(touches, with: event)
     }
 
     /// 创建图表视图并安装点击、拖动和缩放手势。
-    override init(frame: CGRect) {
+    public override init(frame: CGRect) {
         super.init(frame: frame)
         addTapGesture()
         setupPanGesture()
@@ -100,7 +100,7 @@ import UIKit
     }
 
     /// Storyboard 初始化暂未支持。
-    required init?(coder: NSCoder) {
+    public required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
@@ -110,7 +110,7 @@ import UIKit
     }
 
     /// 仅允许水平方向明显大于垂直方向的拖动手势开始识别。
-    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+    public override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let pan = gestureRecognizer as? UIPanGestureRecognizer,pan.view == self else {
             return true
         }
@@ -120,7 +120,7 @@ import UIKit
     }
     
     /// 重新处理当前数据并请求视图重绘。
-    func reloadData() {
+    public func reloadData() {
         dealData()
         setNeedsDisplay()
     }
@@ -494,7 +494,7 @@ extension LineChartView {
     /// - Parameters:
     ///   - min: 最小X
     ///   - max: 最大X
-    func changeXRange(min:Double,max:Double){
+    public func changeXRange(min:Double,max:Double){
         updateXRange(min: min, max: max, isUserInteraction: false)
     }
 
@@ -539,7 +539,7 @@ extension LineChartView {
         )
     }
     /// 切换日期模式，并按该模式更新当前显示时间跨度。
-    func changeDateMode(mode:DateMode){
+    public func changeDateMode(mode:DateMode){
         chartModel.dateMode = mode
         switch chartModel.dateMode {
         case .hour:
