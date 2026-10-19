@@ -195,15 +195,15 @@ private extension RoomPlanViewController {
     }
 
     func makeToolbar() -> UIStackView {
-        let buttons: [(String, String, Selector)] = [
-            ("plus", "新增", #selector(addRoom)),
-            ("trash", "删除", #selector(deleteSelectedRoom)),
-            ("minus.magnifyingglass", "缩小", #selector(zoomOut)),
-            ("plus.magnifyingglass", "放大", #selector(zoomIn)),
-            ("arrow.uturn.backward", "撤销", #selector(undo)),
-            ("arrow.uturn.forward", "重做", #selector(redo)),
-            ("scope", "定位", #selector(centerCanvas)),
-            ("trash.slash", "清空", #selector(resetFloor))
+        let buttons: [(String, Selector)] = [
+            ("plus", #selector(addRoom)),
+            ("trash", #selector(deleteSelectedRoom)),
+            ("minus.magnifyingglass", #selector(zoomOut)),
+            ("plus.magnifyingglass", #selector(zoomIn)),
+            ("arrow.uturn.backward", #selector(undo)),
+            ("arrow.uturn.forward", #selector(redo)),
+            ("scope", #selector(centerCanvas)),
+            ("trash.slash", #selector(resetFloor))
         ]
         let stack = UIStackView()
         stack.axis = .horizontal
@@ -212,11 +212,9 @@ private extension RoomPlanViewController {
         stack.spacing = 3
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        for (imageName, title, action) in buttons {
+        for (imageName, action) in buttons {
             var configuration = UIButton.Configuration.tinted()
             configuration.image = UIImage(systemName: imageName)
-            configuration.title = title
-            configuration.imagePadding = 2
             configuration.contentInsets = NSDirectionalEdgeInsets(top: 3, leading: 2, bottom: 3, trailing: 2)
             let button = UIButton(configuration: configuration)
             button.titleLabel?.font = .preferredFont(forTextStyle: .caption2)
@@ -417,6 +415,7 @@ private extension RoomPlanViewController {
     }
 
     func commitCurrentFloorChange() {
+        canvasView.scaleplateView.scale = canvasView.floorModel?.scale ?? canvasView.scaleplateView.scale
         canvasView.refreshLayer()
         canvasView.floorDidUpdate()
         refreshPreviewViews()
