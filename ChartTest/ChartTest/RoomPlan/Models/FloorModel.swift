@@ -57,7 +57,7 @@ class FloorModel:Codable,Copyable {
     //    画布的偏移量
     var offset:CGPoint = .init(x: 0, y: 0)
     //   几种pt点对应实际空间中的距离（单位：米）
-    var scales:[CGFloat] = [0.1,0.09,0.08,0.07,0.06,0.05,0.04,0.03,0.02,0.01]
+    var scales:[CGFloat] = [0.5,0.4,0.3,0.2,0.1,0.09,0.08,0.07,0.06,0.05,0.04,0.03,0.02,0.01]
     //屏幕上一个点对应现实中多少米 默认一个点对应0.05米
     var scale:CGFloat = 0.05{
         didSet{

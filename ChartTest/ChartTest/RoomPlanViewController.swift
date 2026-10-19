@@ -108,18 +108,105 @@ private extension RoomPlanViewController {
     func ensureInitialFloorModel() {
         guard floorModels.isEmpty else { return }
 
+        floorModels = [makeReferenceFloorModel()]
+    }
+
+    /// 创建参考户型：中心客餐厅、四个房间、双卫、设备区、储藏区和阳台。
+    func makeReferenceFloorModel() -> FloorModel {
         let model = FloorModel()
-        model.addRoom()
+        let rooms: [([CGPoint], RoomType)] = [
+            // 中心客厅，使用 L 形轮廓形成参考图中的公共区域。
+            ([
+                .init(x: -80, y: -80), .init(x: 130, y: -80),
+                .init(x: 130, y: 110), .init(x: 20, y: 110),
+                .init(x: 20, y: 60), .init(x: -80, y: 60)
+            ], .livingRoom),
+            // 餐厅和厨房位于公共区域上方。
+            ([
+                .init(x: -80, y: -200), .init(x: 40, y: -200),
+                .init(x: 40, y: -80), .init(x: -80, y: -80)
+            ], .diningRoom),
+            ([
+                .init(x: 40, y: -200), .init(x: 130, y: -200),
+                .init(x: 130, y: -80), .init(x: 40, y: -80)
+            ], .Kitchen),
+            // 左侧两个卧室。
+            ([
+                .init(x: -280, y: -80), .init(x: -80, y: -80),
+                .init(x: -80, y: 40), .init(x: -280, y: 40)
+            ], .mainBedroom),
+            ([
+                .init(x: -280, y: 40), .init(x: -80, y: 40),
+                .init(x: -80, y: 180), .init(x: -280, y: 180)
+            ], .spareBedroom),
+            // 右侧两个卧室。
+            ([
+                .init(x: 130, y: -80), .init(x: 280, y: -80),
+                .init(x: 280, y: 40), .init(x: 130, y: 40)
+            ], .spareBedroom),
+            ([
+                .init(x: 130, y: 40), .init(x: 280, y: 40),
+                .init(x: 280, y: 180), .init(x: 130, y: 180)
+            ], .spareBedroom),
+            // 右侧上下两个卫生间。
+            ([
+                .init(x: 280, y: -40), .init(x: 350, y: -40),
+                .init(x: 350, y: 50), .init(x: 280, y: 50)
+            ], .Bathroom),
+            ([
+                .init(x: 280, y: 50), .init(x: 350, y: 50),
+                .init(x: 350, y: 150), .init(x: 280, y: 150)
+            ], .Bathroom),
+            // 顶部储藏室和设备平台。
+            ([
+                .init(x: -180, y: -280), .init(x: -80, y: -280),
+                .init(x: -80, y: -200), .init(x: -180, y: -200)
+            ], .Hallway),
+            ([
+                .init(x: 40, y: -280), .init(x: 130, y: -280),
+                .init(x: 130, y: -200), .init(x: 40, y: -200)
+            ], .Hallway),
+            // 底部两个阳台。
+            ([
+                .init(x: -280, y: 180), .init(x: -80, y: 180),
+                .init(x: -80, y: 235), .init(x: -280, y: 235)
+            ], .Balcony),
+            ([
+                .init(x: 130, y: 180), .init(x: 280, y: 180),
+                .init(x: 280, y: 235), .init(x: 130, y: 235)
+            ], .Balcony)
+        ]
+
+        for (points, type) in rooms {
+            let room = makeRoom(points: points, type: type)
+            model.rooms.append(room)
+        }
 
         let router = RouterPoint()
         router.name = "Router"
-        router.x = 0
+        router.x = 20
         router.y = 0
         model.routerPoints = [router]
         model.isFinishTest = true
         model.rooms.first?.testRssi = -45
         model.rooms.first?.rssiMac = router.mac
-        floorModels = [model]
+        return model
+    }
+
+    func makeRoom(points: [CGPoint], type: RoomType) -> RoomModel {
+        let room = RoomModel(origin: .zero)
+        room.roomElements = points.enumerated().map { index, point in
+            let nextPoint = points[(index + 1) % points.count]
+            return RoomElement(
+                startPoint: point,
+                endPoint: nextPoint,
+                direction: .top,
+                type: .wall
+            )
+        }
+        room.roomType = type
+        room.updateList()
+        return room
     }
 
     func configureViews() {
@@ -380,8 +467,7 @@ private extension RoomPlanViewController {
     }
 
     @objc func addFloorModel() {
-        let model = FloorModel()
-        model.addRoom()
+        let model = makeReferenceFloorModel()
         floorModels.append(model)
         selectedFloorIndex = floorModels.count - 1
         currentMode = 0
