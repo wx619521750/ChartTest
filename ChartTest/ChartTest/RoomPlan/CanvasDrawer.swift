@@ -16,71 +16,51 @@ class CanvasDrawer: NSObject,CALayerDelegate {
     ///   - ctx: 图形上下文
     ///   - room: 房间模型
     func drawFrame(ctx:CGContext,room:RoomModel){
-        ctx.setLineWidth(4)
+        let wallLineWidth: CGFloat = 4
         ctx.setLineCap(.round)
-        //画框
         for element in room.roomElements{
-            ctx.setFillColor(UIColor.orange.cgColor)
-            //根据不同状态绘制墙体
-            if element.type == .wall{
-                if room.isEditing{
-                    if let dragingElement = element.dragingPoint{
-                        ctx.setStrokeColor(UIColor.orange.cgColor)
-                        ctx.fillEllipse(in: CGRect.init(x: dragingElement.x-3, y: dragingElement.y-3, width: 6, height: 6))
-                    }else{
-                        ctx.setStrokeColor(UIColor.blue.cgColor)
-                    }
-                }else{
-                    ctx.setStrokeColor(UIColor.black.cgColor)
+            let normalColor = room.isEditing ? UIColor.blue : UIColor.black
+            switch element.type {
+            case .wall:
+                ctx.setLineWidth(wallLineWidth)
+                ctx.setStrokeColor(normalColor.cgColor)
+                if room.isEditing, let draggingPoint = element.dragingPoint {
+                    ctx.setStrokeColor(UIColor.orange.cgColor)
+                    ctx.fillEllipse(in: CGRect(x: draggingPoint.x - 3, y: draggingPoint.y - 3, width: 6, height: 6))
                 }
-                let length:[CGFloat] = [CGFloat(6),CGFloat(0)]
+                ctx.setLineDash(phase: 0, lengths: [6, 0])
                 ctx.move(to: element.startPoint)
                 ctx.addLine(to: element.endPoint)
-                ctx.setLineDash(phase: 0, lengths: length)
                 ctx.strokePath()
-            }
-            //通过不同状态绘制门窗
-            if element.type == .door{
-                if room.isEditing{
-                    ctx.setStrokeColor(UIColor.blue.cgColor)
-                    if let dragingElement = element.dragingPoint{
-                        ctx.setStrokeColor(UIColor.orange.cgColor)
-                        ctx.fillEllipse(in: CGRect.init(x: dragingElement.x-3, y: dragingElement.y-3, width: 6, height: 6))
-                    }else{
-                        ctx.setStrokeColor(UIColor.blue.cgColor)
-                    }
-                }else{
-                    ctx.setStrokeColor(UIColor.clear.cgColor)
+            case .door:
+                // 门只绘制两端垂直于门段的短线，中间留空。
+                ctx.setLineWidth(wallLineWidth)
+                ctx.setStrokeColor(normalColor.cgColor)
+                let dx = element.endPoint.x - element.startPoint.x
+                let dy = element.endPoint.y - element.startPoint.y
+                let distance = hypot(dx, dy)
+                if distance > 0 {
+                    let halfLength = wallLineWidth * 3 * 0.5
+                    let perpendicular = CGPoint(x: -dy / distance * halfLength, y: dx / distance * halfLength)
+                    ctx.move(to: CGPoint(x: element.startPoint.x - perpendicular.x, y: element.startPoint.y - perpendicular.y))
+                    ctx.addLine(to: CGPoint(x: element.startPoint.x + perpendicular.x, y: element.startPoint.y + perpendicular.y))
+                    ctx.move(to: CGPoint(x: element.endPoint.x - perpendicular.x, y: element.endPoint.y - perpendicular.y))
+                    ctx.addLine(to: CGPoint(x: element.endPoint.x + perpendicular.x, y: element.endPoint.y + perpendicular.y))
                 }
-                let length:[CGFloat] = [CGFloat(6),CGFloat(3)]
-                ctx.move(to: element.startPoint)
-                ctx.addLine(to: element.endPoint)
-                ctx.setLineDash(phase: 0, lengths: length)
+                ctx.setLineDash(phase: 0, lengths: [])
                 ctx.strokePath()
-            }
-
-            // 窗户使用蓝色双点线表示，不作为实体墙填充。
-            if element.type == .window {
-                ctx.setStrokeColor(UIColor.systemBlue.cgColor)
-                ctx.setLineWidth(3)
-                ctx.setLineDash(phase: 0, lengths: [2, 2])
+            case .window:
+                // 窗户使用墙体线宽的三分之一绘制完整线段。
+                ctx.setLineWidth(wallLineWidth / 3)
+                ctx.setStrokeColor(normalColor.cgColor)
+                ctx.setLineDash(phase: 0, lengths: [])
                 ctx.move(to: element.startPoint)
                 ctx.addLine(to: element.endPoint)
                 ctx.strokePath()
+            case .empty:
+                break
             }
-            //绘制拖动区域
-            //            let rigion = room.getElementDragPoints(element: element)
-            //            for (index,point) in rigion.enumerated(){
-            //                if index == 0{
-            //                    ctx.move(to: point)
-            //                }else{
-            //                    ctx.addLine(to: point)
-            //                }
-            //            }
-            //            ctx.setFillColor(self.getRandonColor().withAlphaComponent(0.3).cgColor)
-            //            ctx.fillPath()
         }
-        
     }
     
     

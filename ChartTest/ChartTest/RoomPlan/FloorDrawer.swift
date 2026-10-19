@@ -36,6 +36,9 @@ class FloorDrawer: NSObject {
     func drawOuterFrame(ctx:CGContext,room:RoomModel){
         
         for (_,element) in room.roomElements.enumerated(){
+            if element.type == .empty {
+                continue
+            }
             ctx.move(to: element.outerStartPoint)
             ctx.addLine(to: element.outerEndPoint)
             ctx.setStrokeColor(element.type == .window ? UIColor.systemBlue.cgColor : (element.type == .wall ? UIColor.lightGray.cgColor:UIColor.clear.cgColor))
@@ -66,7 +69,7 @@ class FloorDrawer: NSObject {
     func fillWall(ctx:CGContext,room:RoomModel){
         
         for (_,element) in room.roomElements.enumerated(){
-            if element.type == .door || element.type == .window{
+            if element.type == .door || element.type == .window || element.type == .empty{
                 continue
             }
             ctx.move(to: element.outerStartPoint)

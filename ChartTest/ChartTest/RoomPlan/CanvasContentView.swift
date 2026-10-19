@@ -238,7 +238,7 @@ extension CanvasContentView{
     
     //显示房间元素编辑选项
     func showRoomElementOptions(){
-        let titles = ["Set_Wall", "Set_Door", "Set_Window", "Divide_Wall"]
+        let titles = ["Set_Wall", "Set_Door", "Set_Window", "Set_Empty", "Divide_Wall"]
         self.popoverVC = PopOverViewController.init(titles: titles,size: .init(width: 100, height: titles.count*44),sourceView: self)
         self.popoverVC?.popoverPresentationController?.sourceRect = .init(origin: self.pointBeginInSelf!, size: .zero)
         self.popoverVC?.delegate = self
@@ -288,6 +288,8 @@ extension CanvasContentView{
             case 2:
                 self.dragingElement?.type = .window
             case 3:
+                self.dragingElement?.type = .empty
+            case 4:
                 guard let element = self.dragingElement,let dividePoint = self.getDividePoint() else{return}
                 self.editingRoomModel?.divideElement(devidePoint: dividePoint, element: element)
             default:

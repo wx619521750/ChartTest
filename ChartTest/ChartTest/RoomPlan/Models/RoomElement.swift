@@ -136,6 +136,7 @@ enum RoomElementType:Int,Equatable,Codable{
     case wall = 1
     case door = 0
     case window = 2
+    case empty = 3
 }
 
 //MARK: ====房间元素方向====

@@ -174,6 +174,9 @@ final class RoomPlan3DView: UIView {
             case .window:
                 // 窗户使用半透明玻璃，不生成实体墙。
                 node.addChildNode(makeWindowNode(start: start, end: end))
+            case .empty:
+                // 空元素不绘制任何 3D 几何体。
+                break
             }
         }
         return node
