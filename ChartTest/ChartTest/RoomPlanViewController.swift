@@ -27,6 +27,10 @@ final class RoomPlanViewController: UIViewController {
     private let modeControl = UISegmentedControl(items: ["编辑", "信号热力", "测试结果"])
     private let contentContainer = UIView()
     private let statusLabel = UILabel()
+    private weak var undoButton: UIButton?
+    private weak var redoButton: UIButton?
+    private weak var zoomOutButton: UIButton?
+    private weak var zoomInButton: UIButton?
 
     /// 保留无参数入口，兼容现有导航代码。
     convenience init() {
@@ -219,6 +223,18 @@ private extension RoomPlanViewController {
             let button = UIButton(configuration: configuration)
             button.titleLabel?.font = .preferredFont(forTextStyle: .caption2)
             button.addTarget(self, action: action, for: .touchUpInside)
+            switch imageName {
+            case "arrow.uturn.backward":
+                undoButton = button
+            case "arrow.uturn.forward":
+                redoButton = button
+            case "minus.magnifyingglass":
+                zoomOutButton = button
+            case "plus.magnifyingglass":
+                zoomInButton = button
+            default:
+                break
+            }
             stack.addArrangedSubview(button)
         }
         return stack
@@ -293,6 +309,27 @@ private extension RoomPlanViewController {
         }
         statusLabel.text = "第 \(selectedFloorIndex + 1) 个户型  ·  房间 \(model.rooms.count) 个  ·  路由器 \(model.routerPoints.count) 个\n"
             + "缩放比例：\(String(format: "%.2f", model.scale)) 米/pt"
+        updateControlButtonState()
+    }
+
+    /// 根据历史链和缩放档位更新操作按钮的可用状态。
+    func updateControlButtonState() {
+        guard let model = canvasView.floorModel else {
+            undoButton?.isEnabled = false
+            redoButton?.isEnabled = false
+            zoomOutButton?.isEnabled = false
+            zoomInButton?.isEnabled = false
+            return
+        }
+
+        undoButton?.isEnabled = canvasView.currentHistoryFloor?.preHistoryFloor != nil
+        redoButton?.isEnabled = canvasView.currentHistoryFloor?.nextHistoryFloor != nil
+
+        let nearestScaleIndex = model.scales.enumerated().min { left, right in
+            abs(left.element - model.scale) < abs(right.element - model.scale)
+        }?.offset ?? 0
+        zoomOutButton?.isEnabled = nearestScaleIndex > 0
+        zoomInButton?.isEnabled = nearestScaleIndex < model.scales.count - 1
     }
 
     /// 将当前楼层数组编码到 Documents 目录。
