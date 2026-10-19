@@ -22,9 +22,10 @@ final class RoomPlanViewController: UIViewController {
     private let canvasView = CanvasView(frame: .zero)
     private let floorView = FloorView(frame: .zero)
     private let testSignalView = FloorTestSignalView(frame: .zero)
+    private let threeDView = RoomPlan3DView(frame: .zero)
     private let thumbnailsScrollView = UIScrollView(frame: .zero)
     private let thumbnailsStack = UIStackView()
-    private let modeControl = UISegmentedControl(items: ["编辑", "信号热力", "测试结果"])
+    private let modeControl = UISegmentedControl(items: ["编辑", "信号热力", "测试结果", "3D户型"])
     private let contentContainer = UIView()
     private let statusLabel = UILabel()
     private weak var undoButton: UIButton?
@@ -285,7 +286,7 @@ private extension RoomPlanViewController {
         contentContainer.layer.cornerRadius = 12
         contentContainer.layer.masksToBounds = true
 
-        [canvasView, floorView, testSignalView].forEach { contentView in
+        [canvasView, floorView, testSignalView, threeDView].forEach { contentView in
             contentView.translatesAutoresizingMaskIntoConstraints = false
             contentContainer.addSubview(contentView)
             NSLayoutConstraint.activate([
@@ -399,6 +400,7 @@ private extension RoomPlanViewController {
         floorView.showSigal = true
         testSignalView.floorModel = model.copy()
         testSignalView.showPerson = true
+        threeDView.floorModel = model.copy()
         floorView.setNeedsDisplay()
         testSignalView.setNeedsDisplay()
     }
@@ -407,6 +409,7 @@ private extension RoomPlanViewController {
         canvasView.isHidden = currentMode != 0
         floorView.isHidden = currentMode != 1
         testSignalView.isHidden = currentMode != 2
+        threeDView.isHidden = currentMode != 3
     }
 
     func updateStatus() {
