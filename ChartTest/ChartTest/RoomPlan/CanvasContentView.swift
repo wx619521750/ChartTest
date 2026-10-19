@@ -30,7 +30,7 @@ class CanvasContentView:UIView,PopOverViewControllerDelegate{
     ///用于标记是否在room或者roomelement 拖动范围内
     private var isBeginPointInEditingRoomDragingRigion = false
     /// 弹框控制器
-    private weak var popoverVC:PopOverViewController?
+    private  var popoverVC:PopOverViewController?
     //绘画代理
     let drawer:CanvasDrawer = CanvasDrawer()
     //正在拖动的roomElement

@@ -229,7 +229,7 @@ class FloorDrawer: NSObject {
         let str = room.roomType.rawValue as String
         let style = NSMutableParagraphStyle.default.mutableCopy() as! NSMutableParagraphStyle
         style.alignment = .center
-        let strSubAttr:[NSAttributedString.Key : Any] = [.font: UIFont.PingFangSCMedium(size: 8)!,.foregroundColor: UIColor.gray,.paragraphStyle:style]
+        let strSubAttr:[NSAttributedString.Key : Any] = [.font: UIFont.systemFont(ofSize: 8),.foregroundColor: UIColor.gray,.paragraphStyle:style]
         str.draw(at: room.getRoomNamePoint(is3D: true), withAttributes: strSubAttr)
         UIGraphicsPopContext()
     }
@@ -245,24 +245,24 @@ class FloorDrawer: NSObject {
         let path = UIBezierPath.init(roundedRect: rect, cornerRadius: 2)
         ctx.setFillColor(UIColor.init(hex: 0x0069E7).cgColor)
         path.fill()
-        var dbmImage:String = "network_rssi_0"
+        var dbmImage:String = "home_wifi_black_0"
         if let dbm = room.testRssi{
             if dbm > -30{
-                dbmImage = "network_rssi_5"
+                dbmImage = "home_wifi_black_4"
             }else if dbm > -40{
-                dbmImage = "network_rssi_4"
+                dbmImage = "home_wifi_black_3"
             }else if dbm > -50{
-                dbmImage = "network_rssi_2"
+                dbmImage = "home_wifi_black_2"
             }else if dbm > -60{
-                dbmImage = "network_rssi_1"
+                dbmImage = "home_wifi_black_1"
             }else if dbm > -70{
-                dbmImage = "network_rssi_0"
+                dbmImage = "home_wifi_black_0"
             }
         }
-        let strSubAttr:[NSAttributedString.Key : Any] = [.font: UIFont.PingFangSCMedium(size: 8)!,.foregroundColor: UIColor.lightGray]
+        let strSubAttr:[NSAttributedString.Key : Any] = [.font: UIFont.systemFont(ofSize: 8),.foregroundColor: UIColor.lightGray]
         let mutableStr = NSMutableAttributedString.init(string: "Excelent")
         let imageAttatch = NSTextAttachment.init(data: nil, ofType: nil)
-        imageAttatch.image = UIImage.imageWithName(dbmImage)
+        imageAttatch.image = UIImage.init(named: dbmImage)
         imageAttatch.bounds = .init(x: 2, y: -1, width: 8, height: 8)
         let imageStr = NSAttributedString(attachment: imageAttatch)
         mutableStr.insert(imageStr, at: 0)
@@ -296,12 +296,12 @@ class FloorDrawer: NSObject {
         
         for routerPoint in floor.routerPoints{
             let wifiRect = routerPoint.getRouterRect()
-            let image = UIImage.imageWithName("router2")
-            image?.draw(in: wifiRect)
+            let image = UIImage.add
+            image.draw(in: wifiRect)
             let style = NSMutableParagraphStyle.default.mutableCopy() as! NSMutableParagraphStyle
             style.alignment = .center
             let routerName = NSMutableAttributedString.init(string: routerPoint.name)
-            let attrs:[NSAttributedString.Key : Any] = [.font: UIFont.PingFangSCMedium(size: 8)!,.foregroundColor: UIColor.black,.paragraphStyle:style]
+            let attrs:[NSAttributedString.Key : Any] = [.font: UIFont.systemFont(ofSize: 8),.foregroundColor: UIColor.black,.paragraphStyle:style]
             routerName.addAttributes(attrs, range: .init(location: 0, length: routerName.length))
             let size = routerName.boundingRect(with: CGSize.init(width: 300, height: 20), options: NSStringDrawingOptions.usesFontLeading, context: nil)
             let wifiPoint = CGPoint.init(x: routerPoint.x, y: routerPoint.y)

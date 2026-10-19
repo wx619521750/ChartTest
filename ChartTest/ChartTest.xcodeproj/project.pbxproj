@@ -54,9 +54,9 @@
 			isa = PBXGroup;
 			children = (
 				4B1374452F1644160017AB36 /* ChartTest */,
-				4B1374442F1644160017AB36 /* Products */,
-				5867DF00EBC96E774808DCF7 /* Pods */,
 				E6610707088634F35519EB80 /* Frameworks */,
+				5867DF00EBC96E774808DCF7 /* Pods */,
+				4B1374442F1644160017AB36 /* Products */,
 			);
 			sourceTree = "<group>";
 		};

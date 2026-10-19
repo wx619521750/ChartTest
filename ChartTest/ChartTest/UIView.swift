@@ -8,19 +8,7 @@
 
 import UIKit
 @objc public extension UIView {
-    /// 顶部安全区域偏移量 Iphone X = 44 其他 20
-    @objc var kSafeAreaTopInset: CGFloat {
-        return UIDevice.xh_isFullSrceen() ? 44 : 20
-    }
-    
-    /// 底部安全区域偏移量
-    @objc var kSafeAreaBottomInset: CGFloat {
-        return UIDevice.xh_isFullSrceen() ? 34 : 0
-    }
-    
-    var kTabBarHeight: CGFloat {
-        return UIDevice.xh_isFullSrceen() ? 49+34 : 49
-    }
+
     
     /// 导航栏高度
     @objc var kNavigationbarHeight: CGFloat {

@@ -30,7 +30,7 @@ class FloorTestSignalDrawer: NSObject {
         
         UIGraphicsPushContext(ctx)
         let str = room.roomType.rawValue as String
-        let strSubAttr:[NSAttributedString.Key : Any] = [.font: UIFont.PingFangSCMedium(size: 8)!,.foregroundColor: UIColor.gray]
+        let strSubAttr:[NSAttributedString.Key : Any] = [.font: UIFont.systemFont(ofSize: 8),.foregroundColor: UIColor.gray]
         str.draw(at: room.getRoomNamePoint(), withAttributes: strSubAttr)
         UIGraphicsPopContext()
     }
@@ -42,12 +42,12 @@ class FloorTestSignalDrawer: NSObject {
     func drawRouter(floor:FloorModel,ctx:CGContext){
         for routerPoint in floor.routerPoints{
             let wifiRect = routerPoint.getRouterRect()
-            let image = UIImage.imageWithName("router1")
+            let image = UIImage.init(named: "home_alarm_fire")
             image?.draw(in: wifiRect)
             let style = NSMutableParagraphStyle.default.mutableCopy() as! NSMutableParagraphStyle
             style.alignment = .center
             let routerName = NSMutableAttributedString.init(string: routerPoint.name)
-            let attrs:[NSAttributedString.Key : Any] = [.font: UIFont.PingFangSCMedium(size: 8)!,.foregroundColor: UIColor.black,.paragraphStyle:style]
+            let attrs:[NSAttributedString.Key : Any] = [.font: UIFont.systemFont(ofSize: 8),.foregroundColor: UIColor.black,.paragraphStyle:style]
             routerName.addAttributes(attrs, range: .init(location: 0, length: routerName.length))
             let size = routerName.boundingRect(with: CGSize.init(width: 300, height: 20), options: NSStringDrawingOptions.usesFontLeading, context: nil)
             let wifiPoint = CGPoint.init(x: routerPoint.x, y: routerPoint.y)
@@ -66,7 +66,7 @@ class FloorTestSignalDrawer: NSObject {
     ///   - room: 户型图模型
     func drawPeople(room:RoomModel,ctx:CGContext){
         let peopleRect = room.getTestPeopleRect()
-        let image = UIImage.imageWithName("person")
+        let image = UIImage.init(named: "per_invite_local")
         image?.draw(in: peopleRect)
     }
     
