@@ -17,7 +17,7 @@ class FloorTestSignalDrawer: NSObject {
         for (_,element) in room.roomElements.enumerated(){
             ctx.move(to: element.startPoint)
             ctx.addLine(to: element.endPoint)
-            ctx.setStrokeColor(element.type == .wall ? UIColor.gray.cgColor:UIColor.clear.cgColor)
+            ctx.setStrokeColor(element.type == .window ? UIColor.systemBlue.cgColor : (element.type == .wall ? UIColor.gray.cgColor:UIColor.clear.cgColor))
             ctx.setLineWidth(1.0)
             ctx.strokePath()
         }

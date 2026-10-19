@@ -23,7 +23,7 @@ class FloorDrawer: NSObject {
         for (_,element) in room.roomElements.enumerated(){
             ctx.move(to: element.startPoint)
             ctx.addLine(to: element.endPoint)
-            ctx.setStrokeColor(element.type == .wall ? UIColor.lightGray.cgColor:UIColor.clear.cgColor)
+            ctx.setStrokeColor(element.type == .window ? UIColor.systemBlue.cgColor : (element.type == .wall ? UIColor.lightGray.cgColor:UIColor.clear.cgColor))
             ctx.setLineWidth(1.0/UIScreen.main.scale)
             ctx.strokePath()
         }
@@ -38,7 +38,7 @@ class FloorDrawer: NSObject {
         for (_,element) in room.roomElements.enumerated(){
             ctx.move(to: element.outerStartPoint)
             ctx.addLine(to: element.outerEndPoint)
-            ctx.setStrokeColor(element.type == .wall ? UIColor.lightGray.cgColor:UIColor.clear.cgColor)
+            ctx.setStrokeColor(element.type == .window ? UIColor.systemBlue.cgColor : (element.type == .wall ? UIColor.lightGray.cgColor:UIColor.clear.cgColor))
             ctx.setLineWidth(2)
             ctx.strokePath()
         }
@@ -66,7 +66,7 @@ class FloorDrawer: NSObject {
     func fillWall(ctx:CGContext,room:RoomModel){
         
         for (_,element) in room.roomElements.enumerated(){
-            if element.type == .door{
+            if element.type == .door || element.type == .window{
                 continue
             }
             ctx.move(to: element.outerStartPoint)

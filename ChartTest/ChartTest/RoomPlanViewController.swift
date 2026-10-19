@@ -107,9 +107,19 @@ final class RoomPlanViewController: UIViewController {
 // MARK: - UI
 private extension RoomPlanViewController {
     func ensureInitialFloorModel() {
-        guard floorModels.isEmpty else { return }
+        if floorModels.isEmpty {
+            floorModels = [makeReferenceFloorModel()]
+            return
+        }
 
-        floorModels = [makeReferenceFloorModel()]
+        // 仅迁移旧版本生成的默认户型；用户自定义户型不覆盖。
+        if floorModels.count == 1,
+           floorModels[0].rooms.count >= 8,
+           floorModels[0].rooms.allSatisfy({ room in
+               room.roomElements.allSatisfy { $0.type == .wall }
+           }) {
+            floorModels[0] = makeReferenceFloorModel()
+        }
     }
 
     /// 创建参考户型：中心客餐厅、四个房间、双卫、设备区、储藏区和阳台。
@@ -179,7 +189,7 @@ private extension RoomPlanViewController {
         ]
 
         for (points, type) in rooms {
-            let room = makeRoom(points: points, type: type)
+            let room = makeRoom(points: points, type: type, openings: openings(for: type, points: points))
             model.rooms.append(room)
         }
 
@@ -194,7 +204,33 @@ private extension RoomPlanViewController {
         return model
     }
 
-    func makeRoom(points: [CGPoint], type: RoomType) -> RoomModel {
+    func openings(for type: RoomType, points: [CGPoint]) -> [Int: RoomElementType] {
+        guard points.count == 4 else {
+            return type == .livingRoom ? [5: .door, 0: .window] : [:]
+        }
+        switch type {
+        case .livingRoom:
+            return [0: .door, 1: .window, 3: .window]
+        case .diningRoom, .Kitchen:
+            return [2: .door, 0: .window]
+        case .mainBedroom:
+            return [0: .door, 3: .window]
+        case .spareBedroom:
+            return [0: .door, 2: .window]
+        case .Bathroom:
+            return [0: .door]
+        case .Balcony:
+            return [0: .door]
+        case .Hallway:
+            return [0: .door, 1: .window]
+        }
+    }
+
+    func makeRoom(
+        points: [CGPoint],
+        type: RoomType,
+        openings: [Int: RoomElementType] = [:]
+    ) -> RoomModel {
         let room = RoomModel(origin: .zero)
         room.roomElements = points.enumerated().map { index, point in
             let nextPoint = points[(index + 1) % points.count]
@@ -202,7 +238,7 @@ private extension RoomPlanViewController {
                 startPoint: point,
                 endPoint: nextPoint,
                 direction: .top,
-                type: .wall
+                type: openings[index] ?? .wall
             )
         }
         room.roomType = type

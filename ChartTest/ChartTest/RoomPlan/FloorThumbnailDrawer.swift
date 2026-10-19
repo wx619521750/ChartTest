@@ -18,7 +18,7 @@ class FloorThumbnailDrawer: NSObject {
             ctx.move(to: element.startPoint)
             ctx.addLine(to: element.endPoint)
             let wallColor:CGColor = isSelected ? UIColor.hex(0x0069E7).cgColor:UIColor.black.cgColor
-            ctx.setStrokeColor(element.type == .wall ? wallColor:UIColor.clear.cgColor)
+            ctx.setStrokeColor(element.type == .window ? UIColor.systemBlue.cgColor : (element.type == .wall ? wallColor:UIColor.clear.cgColor))
             ctx.setLineWidth(1.0)
             ctx.strokePath()
         }

@@ -58,6 +58,16 @@ class CanvasDrawer: NSObject,CALayerDelegate {
                 ctx.setLineDash(phase: 0, lengths: length)
                 ctx.strokePath()
             }
+
+            // 窗户使用蓝色双点线表示，不作为实体墙填充。
+            if element.type == .window {
+                ctx.setStrokeColor(UIColor.systemBlue.cgColor)
+                ctx.setLineWidth(3)
+                ctx.setLineDash(phase: 0, lengths: [2, 2])
+                ctx.move(to: element.startPoint)
+                ctx.addLine(to: element.endPoint)
+                ctx.strokePath()
+            }
             //绘制拖动区域
             //            let rigion = room.getElementDragPoints(element: element)
             //            for (index,point) in rigion.enumerated(){

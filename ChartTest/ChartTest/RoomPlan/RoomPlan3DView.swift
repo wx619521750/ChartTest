@@ -171,6 +171,9 @@ final class RoomPlan3DView: UIView {
             case .door:
                 // 门标记只绘制门框和门扇，不生成实体墙。
                 node.addChildNode(makeDoorNode(start: start, end: end))
+            case .window:
+                // 窗户使用半透明玻璃，不生成实体墙。
+                node.addChildNode(makeWindowNode(start: start, end: end))
             }
         }
         return node
@@ -216,6 +219,26 @@ final class RoomPlan3DView: UIView {
             )
         )
         return container
+    }
+
+    private func makeWindowNode(start: SCNVector3, end: SCNVector3) -> SCNNode {
+        let dx = end.x - start.x
+        let dz = end.z - start.z
+        let length = sqrt(dx * dx + dz * dz)
+        let box = SCNBox(width: CGFloat(length), height: 38, length: 2, chamferRadius: 0.5)
+        let material = SCNMaterial()
+        material.diffuse.contents = UIColor(red: 0.72, green: 0.9, blue: 1, alpha: 1)
+        material.transparency = 0.48
+        material.specular.contents = UIColor.white
+        box.materials = [material]
+        let node = SCNNode(geometry: box)
+        node.position = SCNVector3(
+            (start.x + end.x) * 0.5,
+            19,
+            (start.z + end.z) * 0.5
+        )
+        node.eulerAngles.y = -atan2(dz, dx)
+        return node
     }
 
     private func makeSegmentNode(
