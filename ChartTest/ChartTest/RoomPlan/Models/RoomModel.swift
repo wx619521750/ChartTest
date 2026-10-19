@@ -1,0 +1,497 @@
+//
+//  RoomModel.swift
+//  WifiMesh
+//
+//  Created by 王星鑫 on 2023/1/11.
+//
+
+import UIKit
+
+//MARK: ====房间名的枚举====
+enum RoomType:String,Codable{
+    case livingRoom = "Living room"
+    case diningRoom = "Dining room"
+    case Kitchen = "Kitchen"
+    case mainBedroom = "Main bedroom"
+    case spareBedroom = "Spare bedroom"
+    case Bathroom = "Bathroom"
+    case Balcony = "Balcony"
+    case Hallway = "Hallway"
+}
+
+//MARK: ====房间模型====
+class RoomModel:Codable,Copyable,Equatable{
+    
+    //实现equatable协议 用来盘电压表两个房间是否是同一个房间
+    static func == (lhs: RoomModel, rhs: RoomModel) -> Bool {
+        lhs.roomElements == rhs.roomElements
+    }
+    
+    /// 点击区域内外边距
+    static let roomElementEdge:CGFloat = 22
+    //吸附效果的距离
+    static let elementAdsorbDistance:CGFloat = 5
+    
+    ///是否是编辑状态
+    var isEditing = false{
+        didSet{
+            for element in self.roomElements{
+                element.isEditing = isEditing
+                if !isEditing{
+                    element.dragingPoint = nil
+                }
+            }
+        }
+    }
+    
+    /// 房间元素列表
+    var roomElements:[RoomElement]
+    //    房间类型
+    var roomType:RoomType = .livingRoom
+    
+    
+    /// 测试的信号值
+    var testRssi:CGFloat?
+    
+    /// 测试的时候链接的router的mac
+    var rssiMac:String = ""
+    
+    /// 房间初始化方法
+    /// - Parameter origin: 初始位置
+    init(origin:CGPoint){
+        self.roomElements = [
+            RoomElement.init(startPoint: .init(x: -50+origin.x, y: -50+origin.y), endPoint: .init(x: 50+origin.x, y: -50+origin.y), direction: .top, type: .wall),
+            RoomElement.init(startPoint: .init(x: 50+origin.x, y: -50+origin.y), endPoint: .init(x: 50+origin.x, y: 50+origin.y), direction: .right, type: .wall),
+            RoomElement.init(startPoint: .init(x: 50+origin.x, y: 50+origin.y), endPoint: .init(x: -50+origin.x, y: 50+origin.y), direction: .bottom, type: .wall),
+            RoomElement.init(startPoint: .init(x: -50+origin.x, y: 50+origin.y), endPoint: .init(x: -50+origin.x, y: -50+origin.y), direction: .left, type: .wall),
+            
+        ]
+        self.updateList()
+    }
+    
+    
+    /// 需要序列化的属性
+    enum CodingKeys: CodingKey {
+        case roomElements
+        case roomType
+        case testRssi
+        case rssiMac
+    }
+    //    实现codable协议
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(self.roomElements, forKey: .roomElements)
+        try container.encode(self.roomType.rawValue, forKey: .roomType)
+        try container.encode(self.testRssi, forKey: .testRssi)
+        try container.encode(self.rssiMac, forKey: .rssiMac)
+        self.updateList()
+    }
+    
+    /// 实现codable协议
+    required init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.roomElements = try container.decode([RoomElement].self, forKey: .roomElements)
+        self.roomType = try container.decode(RoomType.self, forKey: .roomType)
+        self.testRssi = try container.decodeIfPresent(CGFloat.self, forKey: .testRssi)
+        self.rssiMac = try container.decodeIfPresent(String.self, forKey: .rssiMac) ?? ""
+    }
+    
+    /// 通过房间列表组织数据
+    func updateList(){
+        for element in roomElements {
+            element.nextElement = self.getNextElement(from: element)
+            element.preElement = self.getPreviousElement(from: element)
+        }
+        var tempRoomElements = [RoomElement]()
+        var element = self.roomElements[0]
+        for _ in 0..<self.roomElements.count{
+            tempRoomElements.append(element)
+            if let nextElement:RoomElement = element.nextElement{
+                element = nextElement
+            }else
+            {
+                break
+            }
+        }
+        self.roomElements = tempRoomElements
+    }
+    
+    /// 获取房间的最大最小xy
+    /// - Returns: 最大最小xy元组
+    func getMinMaxXY()->(CGFloat,CGFloat,CGFloat,CGFloat){
+        var minX:CGFloat = 10000
+        var minY:CGFloat = 10000
+        var maxX:CGFloat = -10000
+        var maxY:CGFloat = -10000
+        for element in self.roomElements{
+            minX = element.startPoint.x<minX ? element.startPoint.x:minX
+            minX = element.endPoint.x<minX ? element.endPoint.x:minX
+            minY = element.startPoint.y<minY ? element.startPoint.y:minY
+            minY = element.endPoint.y<minY ? element.endPoint.y:minY
+            maxX = element.startPoint.x>maxX ? element.startPoint.x:maxX
+            maxX = element.endPoint.x>maxX ? element.endPoint.x:maxX
+            maxY = element.startPoint.y>maxY ? element.startPoint.y:maxY
+            maxY = element.endPoint.y>maxY ? element.endPoint.y:maxY
+        }
+        return (minX,minY,maxX,maxY)
+    }
+    
+//    获取房间名字显示位置
+    func getRoomNamePoint(is3D:Bool = false)->CGPoint{
+        var lastElement:RoomElement?
+        let (minX,minY,_,_) = self.getMinMaxXY()
+        var point = CGPoint.init(x: minX, y: minY)
+        for element in self.roomElements{
+            if element.direction.axis == .horizontal,element.startPoint.y > point.y{
+                if is3D{
+                    point.x = min(max(element.startPoint.x,element.outerStartPoint.x)+5, max(element.endPoint.x,element.outerEndPoint.x)+5)
+                }else{
+                    point.x = min(element.startPoint.x+5, element.endPoint.x+5)
+                }
+                point.y = element.startPoint.y - 15
+                lastElement = element
+            }
+        }
+        if is3D{
+            point.y = min(lastElement?.startPoint.y ?? minY,lastElement?.outerStartPoint.y ?? minY) - 15
+        }
+        return point
+    }
+    
+//    获取测试人位置
+    func getTestPeopleRect()->CGRect{
+        let (minX,minY,maxX,maxY) = self.getMinMaxXY()
+        let center = CGPoint.init(x: (minX + maxX) * 0.5, y: (minY + maxY) * 0.5)
+        return CGRect.init(x: center.x - 10, y: center.y - 15, width: 20, height: 30)
+    }
+    
+    
+    
+    ///获取当前元素前一个
+    func getPreviousElement(from element:RoomElement)->RoomElement?{
+        return self.roomElements.first { ele in
+            ele.endPoint == element.startPoint
+        }
+    }
+    //获取当前元素后一个
+    func getNextElement(from element:RoomElement)->RoomElement?{
+        return self.roomElements.first { ele in
+            ele.startPoint == element.endPoint
+        }
+    }
+    
+    /// 获取room的所有顶点
+    func getPointsFromElement() -> [CGPoint]{
+        return roomElements.map { element in
+            element.startPoint
+        }
+    }
+    
+    /// 获取room的内部点击区域所有顶点
+    func getInnerPointsFromElement() -> [CGPoint]{
+        var points = [CGPoint]()
+        for element in self.roomElements{
+            guard let preElement = self.getPreviousElement(from: element) else{return points}
+            var point = CGPoint.zero
+            switch element.direction{
+            case .top:
+                point.y = element.startPoint.y + RoomModel.roomElementEdge
+                point.x = element.startPoint.x
+                setPoint(point: &point, preElement: preElement)
+            case .bottom:
+                point.y = element.startPoint.y - RoomModel.roomElementEdge
+                point.x = element.startPoint.x
+                setPoint(point: &point, preElement: preElement)
+            case .left:
+                point.x = element.startPoint.x + RoomModel.roomElementEdge
+                point.y = element.startPoint.y
+                setPoint(point: &point, preElement: preElement)
+            case .right:
+                point.x = element.startPoint.x - RoomModel.roomElementEdge
+                point.y = element.startPoint.y
+                setPoint(point: &point, preElement: preElement)
+            }
+            points.append(point)
+        }
+        return points
+        func setPoint(point:inout CGPoint,preElement:RoomElement){
+            switch preElement.direction{
+            case .top:
+                point.y = preElement.startPoint.y + RoomModel.roomElementEdge
+            case .bottom:
+                point.y = preElement.startPoint.y - RoomModel.roomElementEdge
+            case .left:
+                point.x = preElement.startPoint.x + RoomModel.roomElementEdge
+            case .right:
+                point.x = preElement.startPoint.x - RoomModel.roomElementEdge
+            }
+        }
+    }
+    
+    /// 获取room的内部点击区域所有顶点
+    func getOuterPointsFromElement() -> [CGPoint]{
+        var points = [CGPoint]()
+        for element in self.roomElements{
+            guard let preElement = self.getPreviousElement(from: element) else{return points}
+            var point = CGPoint.zero
+            switch element.direction{
+            case .top:
+                point.y = element.startPoint.y - RoomModel.roomElementEdge
+                point.x = element.startPoint.x
+                setPoint(point: &point, preElement: preElement)
+            case .bottom:
+                point.y = element.startPoint.y + RoomModel.roomElementEdge
+                point.x = element.startPoint.x
+                setPoint(point: &point, preElement: preElement)
+            case .left:
+                point.x = element.startPoint.x - RoomModel.roomElementEdge
+                point.y = element.startPoint.y
+                setPoint(point: &point, preElement: preElement)
+            case .right:
+                point.x = element.startPoint.x + RoomModel.roomElementEdge
+                point.y = element.startPoint.y
+                setPoint(point: &point, preElement: preElement)
+            }
+            points.append(point)
+        }
+        return points
+        
+        func setPoint(point:inout CGPoint,preElement:RoomElement){
+            switch preElement.direction{
+            case .top:
+                point.y = preElement.startPoint.y - RoomModel.roomElementEdge
+            case .bottom:
+                point.y = preElement.startPoint.y + RoomModel.roomElementEdge
+            case .left:
+                point.x = preElement.startPoint.x - RoomModel.roomElementEdge
+            case .right:
+                point.x = preElement.startPoint.x + RoomModel.roomElementEdge
+            }
+        }
+        
+    }
+    
+    //根据element获取element的拖拽区域
+    func getElementDragPoints(element:RoomElement) -> [CGPoint]{
+        var points = [CGPoint]()
+        let index = self.roomElements.firstIndex { ele in
+            ele == element
+        }
+        guard let index = index else{return points}
+        var startOuterPoint = CGPoint.zero
+        var startInnerPoint = CGPoint.zero
+        var endOuterPoint = CGPoint.zero
+        var endInnerPoint = CGPoint.zero
+        let outerPoints = self.getOuterPointsFromElement()
+        let innerPoints = self.getInnerPointsFromElement()
+        if outerPoints.count==0 || innerPoints.count==0 {
+            return points
+        }
+        startOuterPoint = outerPoints[index]
+        startInnerPoint = innerPoints[index]
+        let nextIndex = (index + 1)%outerPoints.count
+        endOuterPoint = outerPoints[nextIndex]
+        endInnerPoint = innerPoints[nextIndex]
+        points.append(startOuterPoint)
+        points.append(startInnerPoint)
+        points.append(endInnerPoint)
+        points.append(endOuterPoint)
+        return points
+    }
+    
+    
+    /// 更新roomelement 并处理吸附效果
+    /// - Parameters:
+    ///   - roomModelBefore: 更新前的房间模型
+    ///   - beginPoint: 手势开始点
+    ///   - movingPoint: 手势当前移动的点
+    ///   - otherRooms: 其他房间列表
+    func updateRoomFrame(roomModelBefore: RoomModel,beginPoint:CGPoint, movingPoint: CGPoint,otherRooms:[RoomModel]){
+        let offsetX = movingPoint.x - beginPoint.x
+        let offsetY = movingPoint.y - beginPoint.y
+        for (index,element) in roomElements.enumerated() {
+            element.startPoint.x = roomModelBefore.roomElements[index].startPoint.x + offsetX
+            element.startPoint.y = roomModelBefore.roomElements[index].startPoint.y + offsetY
+            element.endPoint.x = roomModelBefore.roomElements[index].endPoint.x + offsetX
+            element.endPoint.y = roomModelBefore.roomElements[index].endPoint.y + offsetY
+        }
+        
+        var autoOffsetX:CGFloat = 100
+        var autoOffsetY:CGFloat = 100
+        for element in self.roomElements{
+            for room in otherRooms {
+                for otherElement in room.roomElements{
+                    if element.direction.axis == otherElement.direction.axis,element.direction.axis == .horizontal{
+                        let offset = otherElement.startPoint.y - element.startPoint.y
+                        autoOffsetY = abs(offset) < abs(autoOffsetY) ? offset:autoOffsetY
+                    }
+                    if element.direction.axis == otherElement.direction.axis,element.direction.axis == .vertical{
+                        let offset = otherElement.startPoint.x - element.startPoint.x
+                        autoOffsetX = abs(offset) < abs(autoOffsetX) ? offset:autoOffsetX
+                    }
+                }
+            }
+        }
+        print("autoOffsetX = \(autoOffsetX)")
+        print("autoOffsetY = \(autoOffsetY)")
+        
+        for element in roomElements {
+            element.startPoint.x = element.startPoint.x + ((abs(autoOffsetX) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetX)
+            element.startPoint.y = element.startPoint.y + ((abs(autoOffsetY) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetY)
+            element.endPoint.x = element.endPoint.x + ((abs(autoOffsetX) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetX)
+            element.endPoint.y = element.endPoint.y  + ((abs(autoOffsetY) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetY)
+        }
+        
+    }
+    
+    //根据移动距离修改element
+    func updateElement(beginPoint:CGPoint,movingPoint:CGPoint,element:RoomElement,elementBefore:RoomElement,otherElements:[RoomElement]){
+        let offsetX = movingPoint.x - beginPoint.x
+        let offsetY = movingPoint.y - beginPoint.y
+        switch element.direction{
+        case .top:
+            element.startPoint.y = elementBefore.startPoint.y + offsetY
+            element.endPoint.y = elementBefore.endPoint.y + offsetY
+        case .left:
+            element.startPoint.x = elementBefore.startPoint.x + offsetX
+            element.endPoint.x = elementBefore.endPoint.x + offsetX
+            break
+        case .bottom:
+            element.startPoint.y = elementBefore.startPoint.y + offsetY
+            element.endPoint.y = elementBefore.endPoint.y + offsetY
+        case .right:
+            element.startPoint.x = elementBefore.startPoint.x + offsetX
+            element.endPoint.x = elementBefore.endPoint.x + offsetX
+            
+            break
+        }
+
+        
+        //根据element前后元素长度吸附
+        guard let preElement = element.preElement,let nextElement = element.nextElement else{return}
+        if preElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .horizontal{
+            element.startPoint = preElement.startPoint
+            element.endPoint.y = element.startPoint.y
+        }else if preElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .vertical{
+            element.startPoint = preElement.startPoint
+            element.endPoint.x = element.startPoint.x
+        }else if nextElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .horizontal{
+            element.endPoint = nextElement.endPoint
+            element.startPoint.y = element.endPoint.y
+        }else if nextElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .vertical{
+            element.endPoint = nextElement.endPoint
+            element.startPoint.x = element.endPoint.x
+        }else{
+            //根据和其他元素距离吸附
+            //outoOffsetX,autoOffsetY:当前移动roomElement离最近的roomElement的距离
+            var autoOffsetX:CGFloat = 100
+            var autoOffsetY:CGFloat = 100
+            for otherElement in otherElements{
+                if element.direction.axis == otherElement.direction.axis,element.direction.axis == .horizontal{
+                    let offset = otherElement.startPoint.y - element.startPoint.y
+                    autoOffsetY = abs(offset) < abs(autoOffsetY) ? offset:autoOffsetY
+                }
+                if element.direction.axis == otherElement.direction.axis,element.direction.axis == .vertical{
+                    let offset = otherElement.startPoint.x - element.startPoint.x
+                    autoOffsetX = abs(offset) < abs(autoOffsetX) ? offset:autoOffsetX
+                }
+            }
+            
+
+            print("autoOffsetX = \(autoOffsetX)")
+            print("autoOffsetY = \(autoOffsetY)")
+            ///当最小距离小于吸附距离（RoomModel.elementAdsorbDistance）的时候附加autoOffset
+            element.startPoint.x = element.startPoint.x + ((abs(autoOffsetX) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetX)
+            element.startPoint.y = element.startPoint.y + ((abs(autoOffsetY) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetY)
+            element.endPoint.x = element.endPoint.x + ((abs(autoOffsetX) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetX)
+            element.endPoint.y = element.endPoint.y  + ((abs(autoOffsetY) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetY)
+        }
+        
+        
+        
+        
+        self.updatePreNextElemnt(element: element)
+        print("element update: \(element.startPoint.x) \(element.startPoint.y)")
+        print("preElement length:\(String(describing: element.preElement?.elementLength))")
+        print("nextElement length:\(String(describing: element.nextElement?.elementLength))")
+        
+    }
+    //分割元素
+    func divideElement(devidePoint:CGPoint,element:RoomElement){
+        let newElement = RoomElement.init(startPoint: devidePoint, endPoint: element.endPoint, direction: element.direction, type: element.type)
+        element.endPoint = devidePoint
+        self.roomElements.append(newElement)
+        self.updateList()
+    }
+    
+    
+    /// 通过当前元素位置更新首尾的元素坐标
+    /// - Parameter element: 当前元素
+    func updatePreNextElemnt(element:RoomElement){
+        guard let preElement = element.preElement else{return}
+        guard let nextElement = element.nextElement else{return}
+        switch element.direction{
+        case .top,.bottom:
+            if element.direction.axis == nextElement.direction.axis{
+                let endToNextStartOffset = element.endPoint.y - nextElement.startPoint.y
+                var newElement:RoomElement
+                if endToNextStartOffset != 0{
+                    newElement = RoomElement.init(startPoint: element.endPoint, endPoint: nextElement.startPoint, direction: endToNextStartOffset > 0 ? .left:.right, type: .wall)
+                    self.roomElements.append(newElement)
+                }
+            }else{
+                element.nextElement?.startPoint = element.endPoint
+            }
+            if element.direction.axis == preElement.direction.axis{
+                let startToPreEndOffset = element.startPoint.y - preElement.endPoint.y
+                var newElement:RoomElement
+                if startToPreEndOffset != 0{
+                    newElement = RoomElement.init(startPoint: preElement.endPoint, endPoint: element.startPoint, direction: startToPreEndOffset > 0 ? .right:.left, type: .wall)
+                    self.roomElements.append(newElement)
+                }
+            }else{
+                element.preElement?.endPoint = element.startPoint
+            }
+        case .left,.right:
+            if element.direction.axis == nextElement.direction.axis{
+                let endToNextStartOffset = element.endPoint.x - nextElement.startPoint.x
+                var newElement:RoomElement
+                if endToNextStartOffset != 0{
+                    newElement = RoomElement.init(startPoint: element.endPoint, endPoint: nextElement.startPoint, direction: endToNextStartOffset > 0 ? .bottom:.top, type: .wall)
+                    self.roomElements.append(newElement)
+                }
+            }else{
+                element.nextElement?.startPoint = element.endPoint
+            }
+            if element.direction.axis == preElement.direction.axis{
+                let startToPreEndOffset = element.startPoint.x - preElement.endPoint.x
+                var newElement:RoomElement
+                if startToPreEndOffset != 0{
+                    newElement = RoomElement.init(startPoint: preElement.endPoint, endPoint: element.startPoint, direction: startToPreEndOffset > 0 ? .top:.bottom, type: .wall)
+                    self.roomElements.append(newElement)
+                }
+            }else{
+                element.preElement?.endPoint = element.startPoint
+            }
+            
+        }
+        
+        if element.preElement?.elementLength == 0{
+            self.roomElements.removeAll { ele in
+                ele.elementLength == 0
+            }
+            print("remove element")
+        }
+        if element.nextElement?.elementLength == 0{
+            self.roomElements.removeAll { ele in
+                ele.elementLength == 0
+            }
+            print("remove element")
+        }
+        
+        self.updateList()
+    }
+    
+    
+    
+}
