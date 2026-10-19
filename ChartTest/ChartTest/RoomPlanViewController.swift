@@ -31,6 +31,7 @@ final class RoomPlanViewController: UIViewController {
     private weak var redoButton: UIButton?
     private weak var zoomOutButton: UIButton?
     private weak var zoomInButton: UIButton?
+    private var interactivePopGestureWasEnabled: Bool?
 
     /// 保留无参数入口，兼容现有导航代码。
     convenience init() {
@@ -63,6 +64,25 @@ final class RoomPlanViewController: UIViewController {
         updateVisibleMode()
         updateStatus()
         persistFloorModels()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard let popGesture = navigationController?.interactivePopGestureRecognizer else {
+            return
+        }
+        interactivePopGestureWasEnabled = popGesture.isEnabled
+        popGesture.isEnabled = false
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        guard let popGesture = navigationController?.interactivePopGestureRecognizer,
+              let wasEnabled = interactivePopGestureWasEnabled else {
+            return
+        }
+        popGesture.isEnabled = wasEnabled
+        interactivePopGestureWasEnabled = nil
     }
 
     override func viewDidAppear(_ animated: Bool) {
