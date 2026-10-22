@@ -26,15 +26,12 @@ class CanvasContentView:UIView,PopOverViewControllerDelegate{
     ///正在拖动动room
     private var dragingRoomBefore:RoomModel?
     ///正在拖动的roomElement
-    private var dragingElementBefore:RoomElement?
     ///用于标记是否在room或者roomelement 拖动范围内
     private var isBeginPointInEditingRoomDragingRigion = false
     /// 弹框控制器
     private  var popoverVC:PopOverViewController?
     //绘画代理
     let drawer:CanvasDrawer = CanvasDrawer()
-    //正在拖动的roomElement
-    private var dragingElement:RoomElement?
     //是否是拖动手势，手势移动距离超过5个pt认为是拖动
     private var isDraging = false
     var floorModel:FloorModel?{
@@ -127,15 +124,11 @@ extension CanvasContentView{
         }else{
             self.isBeginPointInEditingRoomDragingRigion = false
         }
-        self.dragingElement?.dragingPoint = nil
-        self.dragingElement = editingRoomModel.roomElements.first(where: { element in
-            let region = editingRoomModel.getElementDragPoints(element: element)
-            guard let pointBeginInSelf = self.pointBeginInSelf else{return false}
-            return GeometryTool.pointInRegion(point: pointBeginInSelf, region: region)
-        })
-        self.dragingElement?.dragingPoint = self.getDividePoint()
+        editingRoomModel.clearDragingStatus()
+        guard let pointBeginInSelf = self.pointBeginInSelf else{return}
+
+        editingRoomModel.updateDragingStatus(touchPoint: pointBeginInSelf)
         self.dragingRoomBefore = self.editingRoomModel?.copy()
-        self.dragingElementBefore = self.dragingElement?.copy()
         self.subLayer.setNeedsDisplay()
         print("pointBegin \(String(describing: self.pointBeginInSelf))")
     }
@@ -143,15 +136,15 @@ extension CanvasContentView{
     //手势移动
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         self.pointMovingInSelf = touches.first?.location(in: self)
-        self.dragingElement?.dragingPoint = self.getDividePoint()
         print("pointMoving \(String(describing: pointMovingInSelf))")
         guard let pointBegin = self.pointBeginInSelf else{return}
         guard let pointMoving = self.pointMovingInSelf else{return}
+        editingRoomModel?.updateElementDragingPoint(touchPoint: pointMoving)
         
         //5个像素点之内的
         self.isDraging = (GeometryTool.square(pointBegin.x-pointMoving.x) + GeometryTool.square(pointBegin.y - pointMoving.y)) > GeometryTool.square(5)
         //是拖动手势并且在view的拖动区域内，更新roomview的frame
-        if let _ = self.editingRoomModel,isDraging,let _ = self.dragingElement{
+        if let _ = self.editingRoomModel,isDraging,!self.isBeginPointInEditingRoomDragingRigion{
             print("拖动边框区域")
             self.updateRoomElementPosition()
         }else if let _ = self.editingRoomModel,isDraging,self.isBeginPointInEditingRoomDragingRigion{
@@ -163,18 +156,19 @@ extension CanvasContentView{
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         ///滑动距离不超过5就判断为点击手势
         self.pointMovingInSelf = touches.first?.location(in: self)
-        self.dragingElement?.dragingPoint = self.getDividePoint()
         print("pointMoving \(String(describing: pointMovingInSelf))")
         //5个像素点之内的
         guard let pointBegin = self.pointBeginInSelf else{return}
         guard let pointMoving = self.pointMovingInSelf else{return}
+        editingRoomModel?.updateElementDragingPoint(touchPoint: pointMoving)
+
         self.isDraging = (GeometryTool.square(pointBegin.x-pointMoving.x) + GeometryTool.square(pointBegin.y - pointMoving.y)) > GeometryTool.square(5)
-        if !self.isDraging,self.dragingElement == nil{
+        if !self.isDraging,self.isBeginPointInEditingRoomDragingRigion{
             print("点击中心区域")
             self.selectRoom(beginPoint: pointBegin)
             return
         }
-        if !self.isDraging,let _ = self.dragingElement{
+        if !self.isDraging,!self.isBeginPointInEditingRoomDragingRigion{
             print("点击边框区域区域")
             self.showRoomElementOptions()
             return
@@ -189,18 +183,17 @@ extension CanvasContentView{
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         ///滑动距离不超过5就判断为点击手势
         self.pointMovingInSelf = touches.first?.location(in: self)
-        self.dragingElement?.dragingPoint = self.getDividePoint()
         print("pointMoving \(String(describing: pointMovingInSelf))")
         //5个像素点之内的
         guard let pointBegin = self.pointBeginInSelf else{return}
         guard let pointMoving = self.pointMovingInSelf else{return}
         self.isDraging = (GeometryTool.square(pointBegin.x-pointMoving.x) + GeometryTool.square(pointBegin.y - pointMoving.y)) > GeometryTool.square(5)
-        if !self.isDraging,self.dragingElement == nil{
+        if !self.isDraging,self.isBeginPointInEditingRoomDragingRigion{
             print("点击中心区域")
             self.selectRoom(beginPoint: pointBegin)
             return
         }
-        if !self.isDraging,let _ = self.dragingElement{
+        if !self.isDraging,!self.isBeginPointInEditingRoomDragingRigion{
             print("点击边框区域区域")
             self.showRoomElementOptions()
             return

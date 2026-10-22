@@ -9,7 +9,16 @@ import UIKit
 
 
 //MARK: ====房间元素模型====
+
+enum RoomElementDragAnchor{
+    case start
+    case end
+    case center
+    case none
+}
+
 class RoomElement:Equatable,Codable,Copyable{
+    
     //    元素开始点坐标
     var startPoint:CGPoint
     //    元素结束点坐标
@@ -24,6 +33,11 @@ class RoomElement:Equatable,Codable,Copyable{
     var dragingPoint:CGPoint?
     //    元素的编辑状态
     var isEditing = false
+    
+    //用于保存开始拖动的初始坐标
+    var dragingBeginStartPoint:CGPoint = .zero
+    var dragingBeginEndPoint:CGPoint = .zero
+    var dragingAnchor:RoomElementDragAnchor = .none
     
     /// 热力图3D效果开始点坐标
     var outerStartPoint:CGPoint{
