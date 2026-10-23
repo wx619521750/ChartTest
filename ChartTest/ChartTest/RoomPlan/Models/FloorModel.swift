@@ -122,6 +122,18 @@ class FloorModel:Codable,Copyable {
         }
     }
     
+    var hasDragingRoomElement:Bool{
+        var has = false
+        for room in rooms {
+            for element in room.roomElements {
+                if element.dragingAnchor != .none{
+                    has = true
+                }
+            }
+        }
+        return has
+    }
+    
     func getFirstRoomWithOutRouter()->RoomModel?{
         for room in rooms{
             if let _ = self.routerPoints.first(where: { routerPoint in
