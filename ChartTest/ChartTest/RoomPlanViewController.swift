@@ -422,7 +422,7 @@ private extension RoomPlanViewController {
             return
         }
         if resetHistory {
-            canvasView.currentHistoryFloor = model.copy()
+            currentHistoryFloor = model.copy()
         }
         canvasView.floorModel = model
         refreshPreviewViews()
@@ -468,8 +468,8 @@ private extension RoomPlanViewController {
             return
         }
 
-        undoButton?.isEnabled = canvasView.currentHistoryFloor?.preHistoryFloor != nil
-        redoButton?.isEnabled = canvasView.currentHistoryFloor?.nextHistoryFloor != nil
+        undoButton?.isEnabled = currentHistoryFloor?.preHistoryFloor != nil
+        redoButton?.isEnabled = currentHistoryFloor?.nextHistoryFloor != nil
 
         let nearestScaleIndex = model.scales.enumerated().min { left, right in
             abs(left.element - model.scale) < abs(right.element - model.scale)

@@ -12,6 +12,7 @@ protocol CanvasViewDelegate:AnyObject{
     func canvasView(view:CanvasView,didUpdate HistoryFloor:FloorModel?)
 }
 
+var currentHistoryFloor:FloorModel?
 class CanvasView: UIScrollView {
     
     
@@ -19,7 +20,6 @@ class CanvasView: UIScrollView {
     weak var canvasViewDelegate:CanvasViewDelegate?
     
     /// 当前展示的历史记录
-    var currentHistoryFloor:FloorModel?
     
     
     /// 房间模型
@@ -87,19 +87,19 @@ class CanvasView: UIScrollView {
     }
     //历史记录向前
     func historyForward(){
-        if let next = self.currentHistoryFloor?.nextHistoryFloor{
-            self.currentHistoryFloor = next
-            self.floorModel = self.currentHistoryFloor?.copy()
+        if let next = currentHistoryFloor?.nextHistoryFloor{
+            currentHistoryFloor = next
+            self.floorModel = currentHistoryFloor?.copy()
         }
-        self.canvasViewDelegate?.canvasView(view: self, didUpdate: self.currentHistoryFloor)
+        self.canvasViewDelegate?.canvasView(view: self, didUpdate: currentHistoryFloor)
     }
     //历史记录向后
     func historyBackword(){
-        if let pre = self.currentHistoryFloor?.preHistoryFloor{
-            self.currentHistoryFloor = pre
-            self.floorModel = self.currentHistoryFloor?.copy()
+        if let pre = currentHistoryFloor?.preHistoryFloor{
+            currentHistoryFloor = pre
+            self.floorModel = currentHistoryFloor?.copy()
         }
-        self.canvasViewDelegate?.canvasView(view: self, didUpdate: self.currentHistoryFloor)
+        self.canvasViewDelegate?.canvasView(view: self, didUpdate: currentHistoryFloor)
         
     }
     
@@ -111,7 +111,7 @@ class CanvasView: UIScrollView {
         self.releaseHistoryAfterCurrent()
         currentHistoryFloor?.nextHistoryFloor = nil
         self.floorModel = currentHistoryFloor?.copy()
-        self.canvasViewDelegate?.canvasView(view: self, didUpdate: self.currentHistoryFloor)
+        self.canvasViewDelegate?.canvasView(view: self, didUpdate: currentHistoryFloor)
     }
     
     
@@ -178,12 +178,12 @@ extension CanvasView:CanvasContentViewDelegate{
         historyFloor?.preHistoryFloor = currentHistoryFloor
         currentHistoryFloor?.nextHistoryFloor = historyFloor
         currentHistoryFloor = historyFloor
-        self.canvasViewDelegate?.canvasView(view: self, didUpdate: self.currentHistoryFloor)
+        self.canvasViewDelegate?.canvasView(view: self, didUpdate: currentHistoryFloor)
     }
     
     /// 释放当前历史记录后面的历史记录
     func releaseHistoryAfterCurrent(){
-        var floor = self.currentHistoryFloor
+        var floor = currentHistoryFloor
         while floor?.nextHistoryFloor != nil {
             floor?.nextHistoryFloor?.preHistoryFloor = nil
             floor = floor?.nextHistoryFloor

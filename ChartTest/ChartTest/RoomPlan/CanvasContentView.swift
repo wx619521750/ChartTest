@@ -273,17 +273,18 @@ extension CanvasContentView{
             self.popoverVC?.dismiss(animated: true)
             self.subLayer.setNeedsDisplay()
         }else if self.popoverVC?.tag == 2{
+            let dragingElement = self.editingRoomModel?.roomElements.first(where: {$0.dragingAnchor == .center})
             switch selectIndex {
             case 0:
-                self.dragingElement?.type = .wall
+                dragingElement?.type = .wall
             case 1:
-                self.dragingElement?.type = .door
+                dragingElement?.type = .door
             case 2:
-                self.dragingElement?.type = .window
+                dragingElement?.type = .window
             case 3:
-                self.dragingElement?.type = .empty
+                dragingElement?.type = .empty
             case 4:
-                guard let element = self.dragingElement,let dividePoint = self.getDividePoint() else{return}
+                guard let element = dragingElement,let dividePoint = self.getDividePoint() else{return}
                 self.editingRoomModel?.divideElement(devidePoint: dividePoint, element: element)
             default:
                 break
@@ -300,7 +301,9 @@ extension CanvasContentView{
     /// 或者分割墙面的点
     /// - Returns: 分割墙面点的坐标
     func getDividePoint()->CGPoint?{
-        guard let element = self.dragingElement,let pointBeginInSelf = pointMovingInSelf else{return nil}
+        let dragingElement = self.editingRoomModel?.roomElements.first(where: {$0.dragingAnchor == .center})
+
+        guard let element = dragingElement,let pointBeginInSelf = pointMovingInSelf else{return nil}
         var dividePoint:CGPoint = .zero
         switch dragingElement!.direction.axis{
         case .horizontal:
@@ -330,7 +333,9 @@ extension CanvasContentView{
     func updateRoomElementPosition(){
         guard let floorModel = self.floorModel else{return}
         guard let pointMoving = self.pointMovingInSelf,let pointBegin = self.pointBeginInSelf else{return}
-        guard let dragingElement = self.dragingElement,let dragingElementBefore = dragingElementBefore else{return}
+        let dragingElement = self.editingRoomModel?.roomElements.first(where: {$0.dragingAnchor == .center})
+
+        guard let dragingElement = dragingElement else{return}
         var otherElements = [RoomElement]()
         for room in floorModel.rooms{
             let elements = room.roomElements.filter { ele in
@@ -338,7 +343,7 @@ extension CanvasContentView{
             }
             otherElements.append(contentsOf: elements)
         }
-        self.editingRoomModel?.updateElement(beginPoint: pointBegin, movingPoint: pointMoving, element: dragingElement, elementBefore: dragingElementBefore,otherElements:otherElements)
+        self.editingRoomModel?.updateElement(beginPoint: pointBegin, movingPoint: pointMoving)
         self.subLayer.setNeedsDisplay()
     }
     

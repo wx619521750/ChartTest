@@ -403,75 +403,110 @@ class RoomModel:Codable,Copyable,Equatable{
     }
     
     //根据移动距离修改element
-    func updateElement(beginPoint:CGPoint,movingPoint:CGPoint,element:RoomElement,elementBefore:RoomElement,otherElements:[RoomElement]){
+    func updateElement(beginPoint:CGPoint,movingPoint:CGPoint){
         let offsetX = movingPoint.x - beginPoint.x
         let offsetY = movingPoint.y - beginPoint.y
-        switch element.direction{
-        case .top:
-            element.startPoint.y = elementBefore.startPoint.y + offsetY
-            element.endPoint.y = elementBefore.endPoint.y + offsetY
-        case .left:
-            element.startPoint.x = elementBefore.startPoint.x + offsetX
-            element.endPoint.x = elementBefore.endPoint.x + offsetX
-            break
-        case .bottom:
-            element.startPoint.y = elementBefore.startPoint.y + offsetY
-            element.endPoint.y = elementBefore.endPoint.y + offsetY
-        case .right:
-            element.startPoint.x = elementBefore.startPoint.x + offsetX
-            element.endPoint.x = elementBefore.endPoint.x + offsetX
+        
+        for element in roomElements {
             
-            break
-        }
-        
-        
-        //根据element前后元素长度吸附
-        //        guard let preElement = element.preElement,let nextElement = element.nextElement else{return}
-        //        if preElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .horizontal{
-        //            element.startPoint = preElement.startPoint
-        //            element.endPoint.y = element.startPoint.y
-        //        }else if preElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .vertical{
-        //            element.startPoint = preElement.startPoint
-        //            element.endPoint.x = element.startPoint.x
-        //        }else if nextElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .horizontal{
-        //            element.endPoint = nextElement.endPoint
-        //            element.startPoint.y = element.endPoint.y
-        //        }else if nextElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .vertical{
-        //            element.endPoint = nextElement.endPoint
-        //            element.startPoint.x = element.endPoint.x
-        //        }else{
-        //根据和其他元素距离吸附
-        //outoOffsetX,autoOffsetY:当前移动roomElement离最近的roomElement的距离
-        var autoOffsetX:CGFloat = 100
-        var autoOffsetY:CGFloat = 100
-        for otherElement in otherElements{
-            if element.direction.axis == otherElement.direction.axis,element.direction.axis == .horizontal{
-                let offset = otherElement.startPoint.y - element.startPoint.y
-                autoOffsetY = abs(offset) < abs(autoOffsetY) ? offset:autoOffsetY
+            switch element.dragingAnchor{
+                
+            case .start:
+                switch element.direction.axis{
+                case .horizontal:
+                    element.startPoint.y = element.dragingBeginStartPoint.y + offsetY
+                    element.endPoint.y = element.dragingBeginEndPoint.y + offsetY
+                    element.startPoint.x = element.dragingBeginStartPoint.x + offsetX
+                case .vertical:
+                    element.startPoint.x = element.dragingBeginStartPoint.x + offsetX
+                    element.endPoint.x = element.dragingBeginEndPoint.x + offsetX
+                    element.startPoint.y = element.dragingBeginStartPoint.y + offsetY
+                    break
+                }
+            case .end:
+                switch element.direction.axis{
+                case .horizontal:
+                    element.startPoint.y = element.dragingBeginStartPoint.y + offsetY
+                    element.endPoint.y = element.dragingBeginEndPoint.y + offsetY
+                    element.endPoint.x = element.dragingBeginEndPoint.x + offsetX
+                case .vertical:
+                    element.startPoint.x = element.dragingBeginStartPoint.x + offsetX
+                    element.endPoint.x = element.dragingBeginEndPoint.x + offsetX
+                    element.endPoint.y = element.dragingBeginEndPoint.y + offsetY
+                    break
+                }
+            case .center:
+                switch element.direction.axis{
+                case .horizontal:
+                    element.startPoint.y = element.dragingBeginStartPoint.y + offsetY
+                    element.endPoint.y = element.dragingBeginEndPoint.y + offsetY
+                case .vertical:
+                    element.startPoint.x = element.dragingBeginStartPoint.x + offsetX
+                    element.endPoint.x = element.dragingBeginEndPoint.x + offsetX
+                    break
+                }
+            case .none:
+                continue
             }
-            if element.direction.axis == otherElement.direction.axis,element.direction.axis == .vertical{
-                let offset = otherElement.startPoint.x - element.startPoint.x
-                autoOffsetX = abs(offset) < abs(autoOffsetX) ? offset:autoOffsetX
+            
+            
+            
+            //根据element前后元素长度吸附
+            //        guard let preElement = element.preElement,let nextElement = element.nextElement else{return}
+            //        if preElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .horizontal{
+            //            element.startPoint = preElement.startPoint
+            //            element.endPoint.y = element.startPoint.y
+            //        }else if preElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .vertical{
+            //            element.startPoint = preElement.startPoint
+            //            element.endPoint.x = element.startPoint.x
+            //        }else if nextElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .horizontal{
+            //            element.endPoint = nextElement.endPoint
+            //            element.startPoint.y = element.endPoint.y
+            //        }else if nextElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .vertical{
+            //            element.endPoint = nextElement.endPoint
+            //            element.startPoint.x = element.endPoint.x
+            //        }else{
+            //根据和其他元素距离吸附
+            //outoOffsetX,autoOffsetY:当前移动roomElement离最近的roomElement的距离
+            var autoOffsetX:CGFloat = 100
+            var autoOffsetY:CGFloat = 100
+            var otherElements = [RoomElement]()
+            for room in currentHistoryFloor?.rooms ?? []{
+                let elements = room.roomElements.filter { ele in
+                    ele != element
+                }
+                otherElements.append(contentsOf: elements)
             }
+            for otherElement in otherElements{
+                if element.direction.axis == otherElement.direction.axis,element.direction.axis == .horizontal{
+                    let offset = otherElement.startPoint.y - element.startPoint.y
+                    autoOffsetY = abs(offset) < abs(autoOffsetY) ? offset:autoOffsetY
+                }
+                if element.direction.axis == otherElement.direction.axis,element.direction.axis == .vertical{
+                    let offset = otherElement.startPoint.x - element.startPoint.x
+                    autoOffsetX = abs(offset) < abs(autoOffsetX) ? offset:autoOffsetX
+                }
+            }
+            
+            
+            print("autoOffsetX = \(autoOffsetX)")
+            print("autoOffsetY = \(autoOffsetY)")
+            ///当最小距离小于吸附距离（RoomModel.elementAdsorbDistance）的时候附加autoOffset
+            element.startPoint.x = element.startPoint.x + ((abs(autoOffsetX) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetX)
+            element.startPoint.y = element.startPoint.y + ((abs(autoOffsetY) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetY)
+            element.endPoint.x = element.endPoint.x + ((abs(autoOffsetX) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetX)
+            element.endPoint.y = element.endPoint.y  + ((abs(autoOffsetY) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetY)
+            //        }
+            
+            
+            
+            
+            self.updatePreNextElemnt(element: element)
+            print("element update: \(element.startPoint.x) \(element.startPoint.y)")
+            print("preElement length:\(String(describing: element.preElement?.elementLength))")
+            print("nextElement length:\(String(describing: element.nextElement?.elementLength))")
         }
-        
-        
-        print("autoOffsetX = \(autoOffsetX)")
-        print("autoOffsetY = \(autoOffsetY)")
-        ///当最小距离小于吸附距离（RoomModel.elementAdsorbDistance）的时候附加autoOffset
-        element.startPoint.x = element.startPoint.x + ((abs(autoOffsetX) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetX)
-        element.startPoint.y = element.startPoint.y + ((abs(autoOffsetY) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetY)
-        element.endPoint.x = element.endPoint.x + ((abs(autoOffsetX) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetX)
-        element.endPoint.y = element.endPoint.y  + ((abs(autoOffsetY) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetY)
-        //        }
-        
-        
-        
-        
-        self.updatePreNextElemnt(element: element)
-        print("element update: \(element.startPoint.x) \(element.startPoint.y)")
-        print("preElement length:\(String(describing: element.preElement?.elementLength))")
-        print("nextElement length:\(String(describing: element.nextElement?.elementLength))")
+       
         
     }
     //分割元素
