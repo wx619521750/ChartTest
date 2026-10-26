@@ -72,6 +72,7 @@ class FloorModel:Codable,Copyable {
     //初始化方法
     init(rooms: [RoomModel]) {
         self.rooms = rooms
+        self.rooms.forEach({$0.floorModel = self})
     }
     init() {
     }
@@ -99,6 +100,7 @@ class FloorModel:Codable,Copyable {
         self.rooms = try container.decode([RoomModel].self, forKey: .rooms)
         self.scale = try container.decode(CGFloat.self, forKey: .scale)
         self.isFinishTest = try container.decodeIfPresent(Bool.self, forKey: .isFinishTest) ?? false
+        self.rooms.forEach({$0.floorModel = self})
         guard let routerPoints = try container.decodeIfPresent([RouterPoint].self, forKey: .routerPoints) else{
 //            let routerPoint = RouterPoint()
 //            routerPoint.x = try container.decode(Double.self, forKey: .routerX)
@@ -247,6 +249,7 @@ class FloorModel:Codable,Copyable {
         }
         let newRoom = RoomModel.init(origin: origin)
         rooms.append(newRoom)
+        self.rooms.forEach({$0.floorModel = self})
     }
     
     /// 清除所有房间

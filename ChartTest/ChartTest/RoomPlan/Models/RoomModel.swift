@@ -22,6 +22,8 @@ enum RoomType:String,Codable{
 //MARK: ====房间模型====
 class RoomModel:Codable,Copyable,Equatable{
     
+    weak var floorModel:FloorModel?
+    
     //实现equatable协议 用来盘电压表两个房间是否是同一个房间
     static func == (lhs: RoomModel, rhs: RoomModel) -> Bool {
         lhs.roomElements == rhs.roomElements
@@ -415,12 +417,12 @@ class RoomModel:Codable,Copyable,Equatable{
                 switch element.direction.axis{
                 case .horizontal:
                     element.startPoint.y = element.dragingBeginStartPoint.y + offsetY
-                    element.endPoint.y = element.dragingBeginEndPoint.y + offsetY
                     element.startPoint.x = element.dragingBeginStartPoint.x + offsetX
+                    element.endPoint.y = element.dragingBeginEndPoint.y + offsetY
                 case .vertical:
                     element.startPoint.x = element.dragingBeginStartPoint.x + offsetX
-                    element.endPoint.x = element.dragingBeginEndPoint.x + offsetX
                     element.startPoint.y = element.dragingBeginStartPoint.y + offsetY
+                    element.endPoint.x = element.dragingBeginEndPoint.x + offsetX
                     break
                 }
             case .end:
@@ -450,7 +452,6 @@ class RoomModel:Codable,Copyable,Equatable{
             }
             
             
-            
             //根据element前后元素长度吸附
             //        guard let preElement = element.preElement,let nextElement = element.nextElement else{return}
             //        if preElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .horizontal{
@@ -468,42 +469,42 @@ class RoomModel:Codable,Copyable,Equatable{
             //        }else{
             //根据和其他元素距离吸附
             //outoOffsetX,autoOffsetY:当前移动roomElement离最近的roomElement的距离
-            var autoOffsetX:CGFloat = 100
-            var autoOffsetY:CGFloat = 100
-            var otherElements = [RoomElement]()
-            for room in currentHistoryFloor?.rooms ?? []{
-                let elements = room.roomElements.filter { ele in
-                    ele != element
-                }
-                otherElements.append(contentsOf: elements)
-            }
-            for otherElement in otherElements{
-                if element.direction.axis == otherElement.direction.axis,element.direction.axis == .horizontal{
-                    let offset = otherElement.startPoint.y - element.startPoint.y
-                    autoOffsetY = abs(offset) < abs(autoOffsetY) ? offset:autoOffsetY
-                }
-                if element.direction.axis == otherElement.direction.axis,element.direction.axis == .vertical{
-                    let offset = otherElement.startPoint.x - element.startPoint.x
-                    autoOffsetX = abs(offset) < abs(autoOffsetX) ? offset:autoOffsetX
-                }
-            }
-            
-            
-            print("autoOffsetX = \(autoOffsetX)")
-            print("autoOffsetY = \(autoOffsetY)")
-            ///当最小距离小于吸附距离（RoomModel.elementAdsorbDistance）的时候附加autoOffset
-            element.startPoint.x = element.startPoint.x + ((abs(autoOffsetX) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetX)
-            element.startPoint.y = element.startPoint.y + ((abs(autoOffsetY) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetY)
-            element.endPoint.x = element.endPoint.x + ((abs(autoOffsetX) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetX)
-            element.endPoint.y = element.endPoint.y  + ((abs(autoOffsetY) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetY)
-            //        }
-            
-            
-            
-//            self.updatePreNextElemnt(element: element)
-            print("element update: \(element.startPoint.x) \(element.startPoint.y)")
-            print("preElement length:\(String(describing: element.preElement?.elementLength))")
-            print("nextElement length:\(String(describing: element.nextElement?.elementLength))")
+//            var autoOffsetX:CGFloat = 100
+//            var autoOffsetY:CGFloat = 100
+//            var otherElements = [RoomElement]()
+//            for room in self.floorModel?.rooms ?? []{
+//                let elements = room.roomElements.filter { ele in
+//                    ObjectIdentifier(ele) != ObjectIdentifier(element)
+//                }
+//                otherElements.append(contentsOf: elements)
+//            }
+//            for otherElement in otherElements{
+//                if element.direction.axis == otherElement.direction.axis,element.direction.axis == .horizontal{
+//                    let offset = otherElement.startPoint.y - element.startPoint.y
+//                    autoOffsetY = abs(offset) < abs(autoOffsetY) ? offset:autoOffsetY
+//                }
+//                if element.direction.axis == otherElement.direction.axis,element.direction.axis == .vertical{
+//                    let offset = otherElement.startPoint.x - element.startPoint.x
+//                    autoOffsetX = abs(offset) < abs(autoOffsetX) ? offset:autoOffsetX
+//                }
+//            }
+//            
+//            
+//            print("autoOffsetX = \(autoOffsetX)")
+//            print("autoOffsetY = \(autoOffsetY)")
+//            ///当最小距离小于吸附距离（RoomModel.elementAdsorbDistance）的时候附加autoOffset
+//            element.startPoint.x = element.startPoint.x + ((abs(autoOffsetX) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetX)
+//            element.startPoint.y = element.startPoint.y + ((abs(autoOffsetY) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetY)
+//            element.endPoint.x = element.endPoint.x + ((abs(autoOffsetX) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetX)
+//            element.endPoint.y = element.endPoint.y  + ((abs(autoOffsetY) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetY)
+//            //        }
+//            
+//            
+//            
+////            self.updatePreNextElemnt(element: element)
+//            print("element update: \(element.startPoint.x) \(element.startPoint.y)")
+//            print("preElement length:\(String(describing: element.preElement?.elementLength))")
+//            print("nextElement length:\(String(describing: element.nextElement?.elementLength))")
         }
         udpateRoomElementAfterMoved()
        
