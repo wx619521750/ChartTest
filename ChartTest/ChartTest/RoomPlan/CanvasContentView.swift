@@ -161,6 +161,8 @@ extension CanvasContentView{
         guard let pointBegin = self.pointBeginInSelf else{return}
         guard let pointMoving = self.pointMovingInSelf else{return}
         editingRoomModel?.updateElementDragingPoint(touchPoint: pointMoving)
+        editingRoomModel?.removeZeroLengthElements()
+        self.subLayer.setNeedsDisplay()
 
         self.isDraging = (GeometryTool.square(pointBegin.x-pointMoving.x) + GeometryTool.square(pointBegin.y - pointMoving.y)) > GeometryTool.square(5)
         if !self.isDraging,!(self.floorModel?.hasDragingRoomElement ?? false){
@@ -189,6 +191,8 @@ extension CanvasContentView{
         //5个像素点之内的
         guard let pointBegin = self.pointBeginInSelf else{return}
         guard let pointMoving = self.pointMovingInSelf else{return}
+        editingRoomModel?.removeZeroLengthElements()
+        self.subLayer.setNeedsDisplay()
         self.isDraging = (GeometryTool.square(pointBegin.x-pointMoving.x) + GeometryTool.square(pointBegin.y - pointMoving.y)) > GeometryTool.square(5)
         if !self.isDraging,!(self.floorModel?.hasDragingRoomElement ?? false){
             print("点击中心区域")

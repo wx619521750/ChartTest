@@ -405,112 +405,83 @@ class RoomModel:Codable,Copyable,Equatable{
         
     }
     
-    //根据移动距离修改element
+    // 一次手势共用同一组吸附偏移，避免共享顶点的两条墙分别吸附后断开。
     func updateElement(beginPoint:CGPoint,movingPoint:CGPoint){
-        let offsetX = movingPoint.x - beginPoint.x
-        let offsetY = movingPoint.y - beginPoint.y
-        
-        for element in roomElements {
-            
+        let draggingElements = getDragingElement()
+        guard !draggingElements.isEmpty else{return}
+        let offset = CGPoint(x: movingPoint.x - beginPoint.x, y: movingPoint.y - beginPoint.y)
+        applyDragOffset(offset, to: draggingElements)
+
+        let draggingIDs = Set(draggingElements.map { ObjectIdentifier($0) })
+        let targets = (floorModel?.rooms ?? []).flatMap { $0.roomElements }.filter {
+            !draggingIDs.contains(ObjectIdentifier($0)) && $0.startPoint != $0.endPoint
+        }
+        let vertexElement = draggingElements.first {
+            $0.dragingAnchor == .start || $0.dragingAnchor == .end
+        }
+        let reference = vertexElement ?? draggingElements[0]
+        let point = reference.dragingAnchor == .end ? reference.endPoint : reference.startPoint
+        let axis = (reference.dragingBeginDirection ?? reference.direction).axis
+        var snapX:CGFloat?
+        var snapY:CGFloat?
+        for target in targets{
+            // 保留沿墙延长线对齐的行为；墙身拖动只允许沿法线吸附。
+            if target.direction.axis == .vertical,vertexElement != nil || axis == .vertical{
+                let delta = target.startPoint.x - point.x
+                if abs(delta) <= RoomModel.elementAdsorbDistance,
+                   abs(delta) < abs(snapX ?? .infinity){
+                    snapX = delta
+                }
+            }
+            if target.direction.axis == .horizontal,vertexElement != nil || axis == .horizontal{
+                let delta = target.startPoint.y - point.y
+                if abs(delta) <= RoomModel.elementAdsorbDistance,
+                   abs(delta) < abs(snapY ?? .infinity){
+                    snapY = delta
+                }
+            }
+        }
+        // 重新从手势起点计算，保证两条墙共享相同顶点，且吸附不会逐帧累积。
+        applyDragOffset(CGPoint(x: offset.x + (snapX ?? 0), y: offset.y + (snapY ?? 0)),
+                        to: draggingElements)
+        udpateRoomElementAfterMoved()
+    }
+
+    private func applyDragOffset(_ offset:CGPoint,to elements:[RoomElement]){
+        for element in elements{
+            element.startPoint = element.dragingBeginStartPoint
+            element.endPoint = element.dragingBeginEndPoint
+            let axis = (element.dragingBeginDirection ?? element.direction).axis
             switch element.dragingAnchor{
-                
             case .start:
-                switch (element.dragingBeginDirection ?? element.direction).axis{
-                case .horizontal:
-                    element.startPoint.y = element.dragingBeginStartPoint.y + offsetY
-                    element.startPoint.x = element.dragingBeginStartPoint.x + offsetX
-                    element.endPoint.y = element.dragingBeginEndPoint.y + offsetY
-                case .vertical:
-                    element.startPoint.x = element.dragingBeginStartPoint.x + offsetX
-                    element.startPoint.y = element.dragingBeginStartPoint.y + offsetY
-                    element.endPoint.x = element.dragingBeginEndPoint.x + offsetX
-                    break
+                element.startPoint.x += offset.x
+                element.startPoint.y += offset.y
+                if axis == .horizontal{
+                    element.endPoint.y += offset.y
+                }else{
+                    element.endPoint.x += offset.x
                 }
             case .end:
-                switch (element.dragingBeginDirection ?? element.direction).axis{
-                case .horizontal:
-                    element.startPoint.y = element.dragingBeginStartPoint.y + offsetY
-                    element.endPoint.y = element.dragingBeginEndPoint.y + offsetY
-                    element.endPoint.x = element.dragingBeginEndPoint.x + offsetX
-                case .vertical:
-                    element.startPoint.x = element.dragingBeginStartPoint.x + offsetX
-                    element.endPoint.x = element.dragingBeginEndPoint.x + offsetX
-                    element.endPoint.y = element.dragingBeginEndPoint.y + offsetY
-                    break
+                element.endPoint.x += offset.x
+                element.endPoint.y += offset.y
+                if axis == .horizontal{
+                    element.startPoint.y += offset.y
+                }else{
+                    element.startPoint.x += offset.x
                 }
             case .center:
-                switch (element.dragingBeginDirection ?? element.direction).axis{
-                case .horizontal:
-                    element.startPoint.y = element.dragingBeginStartPoint.y + offsetY
-                    element.endPoint.y = element.dragingBeginEndPoint.y + offsetY
-                case .vertical:
-                    element.startPoint.x = element.dragingBeginStartPoint.x + offsetX
-                    element.endPoint.x = element.dragingBeginEndPoint.x + offsetX
-                    break
+                if axis == .horizontal{
+                    element.startPoint.y += offset.y
+                    element.endPoint.y += offset.y
+                }else{
+                    element.startPoint.x += offset.x
+                    element.endPoint.x += offset.x
                 }
-            case .none:
-                continue
+            case .none: break
             }
-            
-            
-            //根据element前后元素长度吸附
-            //        guard let preElement = element.preElement,let nextElement = element.nextElement else{return}
-            //        if preElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .horizontal{
-            //            element.startPoint = preElement.startPoint
-            //            element.endPoint.y = element.startPoint.y
-            //        }else if preElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .vertical{
-            //            element.startPoint = preElement.startPoint
-            //            element.endPoint.x = element.startPoint.x
-            //        }else if nextElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .horizontal{
-            //            element.endPoint = nextElement.endPoint
-            //            element.startPoint.y = element.endPoint.y
-            //        }else if nextElement.elementLength < RoomModel.elementAdsorbDistance,element.direction.axis == .vertical{
-            //            element.endPoint = nextElement.endPoint
-            //            element.startPoint.x = element.endPoint.x
-            //        }else{
-            //根据和其他元素距离吸附
-            //outoOffsetX,autoOffsetY:当前移动roomElement离最近的roomElement的距离
-//            var autoOffsetX:CGFloat = 100
-//            var autoOffsetY:CGFloat = 100
-//            var otherElements = [RoomElement]()
-//            for room in self.floorModel?.rooms ?? []{
-//                let elements = room.roomElements.filter { ele in
-//                    ObjectIdentifier(ele) != ObjectIdentifier(element)
-//                }
-//                otherElements.append(contentsOf: elements)
-//            }
-//            for otherElement in otherElements{
-//                if element.direction.axis == otherElement.direction.axis,element.direction.axis == .horizontal{
-//                    let offset = otherElement.startPoint.y - element.startPoint.y
-//                    autoOffsetY = abs(offset) < abs(autoOffsetY) ? offset:autoOffsetY
-//                }
-//                if element.direction.axis == otherElement.direction.axis,element.direction.axis == .vertical{
-//                    let offset = otherElement.startPoint.x - element.startPoint.x
-//                    autoOffsetX = abs(offset) < abs(autoOffsetX) ? offset:autoOffsetX
-//                }
-//            }
-//            
-//            
-//            print("autoOffsetX = \(autoOffsetX)")
-//            print("autoOffsetY = \(autoOffsetY)")
-//            ///当最小距离小于吸附距离（RoomModel.elementAdsorbDistance）的时候附加autoOffset
-//            element.startPoint.x = element.startPoint.x + ((abs(autoOffsetX) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetX)
-//            element.startPoint.y = element.startPoint.y + ((abs(autoOffsetY) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetY)
-//            element.endPoint.x = element.endPoint.x + ((abs(autoOffsetX) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetX)
-//            element.endPoint.y = element.endPoint.y  + ((abs(autoOffsetY) > RoomModel.elementAdsorbDistance) ? 0:autoOffsetY)
-//            //        }
-//            
-//            
-//            
-////            self.updatePreNextElemnt(element: element)
-//            print("element update: \(element.startPoint.x) \(element.startPoint.y)")
-//            print("preElement length:\(String(describing: element.preElement?.elementLength))")
-//            print("nextElement length:\(String(describing: element.nextElement?.elementLength))")
         }
-        udpateRoomElementAfterMoved()
-       
-        
     }
+
     //分割元素
     func divideElement(devidePoint:CGPoint,element:RoomElement){
         guard let index = roomElements.firstIndex(where: { $0 === element }) else{return}
@@ -521,6 +492,21 @@ class RoomModel:Codable,Copyable,Equatable{
     }
     
     
+    /// 手势结束后清理退化墙段；拖动中保留它们，以便越过重合点后继续拖动。
+    func removeZeroLengthElements(){
+        let removed = roomElements.filter { $0.startPoint == $0.endPoint }
+        guard !removed.isEmpty else{return}
+        roomElements.removeAll { $0.startPoint == $0.endPoint }
+        for element in removed{
+            element.preElement = nil
+            element.nextElement = nil
+            element.dragingAnchor = .none
+            element.dragingPoint = nil
+            element.dragingBeginDirection = nil
+        }
+        updateList()
+    }
+
     func udpateRoomElementAfterMoved(){
         for element in roomElements {
             
