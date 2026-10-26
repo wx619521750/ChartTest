@@ -144,7 +144,7 @@ extension CanvasContentView{
         //5个像素点之内的
         self.isDraging = (GeometryTool.square(pointBegin.x-pointMoving.x) + GeometryTool.square(pointBegin.y - pointMoving.y)) > GeometryTool.square(5)
         //是拖动手势并且在view的拖动区域内，更新roomview的frame
-        if let _ = self.editingRoomModel,isDraging,!(self.floorModel?.hasDragingRoomElement ?? false){
+        if let _ = self.editingRoomModel,isDraging,(self.floorModel?.hasDragingRoomElement ?? false){
             print("拖动边框区域")
             self.updateRoomElementPosition()
         }else if let _ = self.editingRoomModel,isDraging,self.isBeginPointInEditingRoomDragingRigion{
@@ -163,13 +163,13 @@ extension CanvasContentView{
         editingRoomModel?.updateElementDragingPoint(touchPoint: pointMoving)
 
         self.isDraging = (GeometryTool.square(pointBegin.x-pointMoving.x) + GeometryTool.square(pointBegin.y - pointMoving.y)) > GeometryTool.square(5)
-        if !self.isDraging,self.isBeginPointInEditingRoomDragingRigion{
+        if !self.isDraging,!(self.floorModel?.hasDragingRoomElement ?? false){
             print("点击中心区域")
             self.selectRoom(beginPoint: pointBegin)
             return
         }
         
-        if !self.isDraging,!(self.floorModel?.hasDragingRoomElement ?? false){
+        if !self.isDraging,(self.floorModel?.hasDragingRoomElement ?? false){
             print("点击边框区域区域")
             self.showRoomElementOptions()
             return
@@ -190,12 +190,13 @@ extension CanvasContentView{
         guard let pointBegin = self.pointBeginInSelf else{return}
         guard let pointMoving = self.pointMovingInSelf else{return}
         self.isDraging = (GeometryTool.square(pointBegin.x-pointMoving.x) + GeometryTool.square(pointBegin.y - pointMoving.y)) > GeometryTool.square(5)
-        if !self.isDraging,self.isBeginPointInEditingRoomDragingRigion{
+        if !self.isDraging,!(self.floorModel?.hasDragingRoomElement ?? false){
             print("点击中心区域")
             self.selectRoom(beginPoint: pointBegin)
             return
         }
-        if !self.isDraging,!self.isBeginPointInEditingRoomDragingRigion{
+        
+        if !self.isDraging,(self.floorModel?.hasDragingRoomElement ?? false){
             print("点击边框区域区域")
             self.showRoomElementOptions()
             return
@@ -335,16 +336,7 @@ extension CanvasContentView{
     func updateRoomElementPosition(){
         guard let floorModel = self.floorModel else{return}
         guard let pointMoving = self.pointMovingInSelf,let pointBegin = self.pointBeginInSelf else{return}
-        let dragingElement = self.editingRoomModel?.roomElements.first(where: {$0.dragingAnchor == .center})
 
-        guard let dragingElement = dragingElement else{return}
-        var otherElements = [RoomElement]()
-        for room in floorModel.rooms{
-            let elements = room.roomElements.filter { ele in
-                ele != dragingElement
-            }
-            otherElements.append(contentsOf: elements)
-        }
         self.editingRoomModel?.updateElement(beginPoint: pointBegin, movingPoint: pointMoving)
         self.subLayer.setNeedsDisplay()
     }

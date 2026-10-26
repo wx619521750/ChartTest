@@ -500,12 +500,12 @@ class RoomModel:Codable,Copyable,Equatable{
             
             
             
-            
-            self.updatePreNextElemnt(element: element)
+//            self.updatePreNextElemnt(element: element)
             print("element update: \(element.startPoint.x) \(element.startPoint.y)")
             print("preElement length:\(String(describing: element.preElement?.elementLength))")
             print("nextElement length:\(String(describing: element.nextElement?.elementLength))")
         }
+        udpateRoomElementAfterMoved()
        
         
     }
@@ -515,6 +515,23 @@ class RoomModel:Codable,Copyable,Equatable{
         element.endPoint = devidePoint
         self.roomElements.append(newElement)
         self.updateList()
+    }
+    
+    
+    func udpateRoomElementAfterMoved(){
+        for element in roomElements {
+            
+            switch element.dragingAnchor{
+                
+            case .start,.end,.center:
+                updatePreNextElemnt(element: element)
+                continue
+            case .none:continue
+            }
+        }
+        
+        updateList()
+        
     }
     
     
@@ -582,7 +599,6 @@ class RoomModel:Codable,Copyable,Equatable{
             print("remove element")
         }
         
-        self.updateList()
     }
     
     

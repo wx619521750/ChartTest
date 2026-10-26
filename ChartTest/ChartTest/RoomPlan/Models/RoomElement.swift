@@ -106,6 +106,11 @@ class RoomElement:Equatable,Codable,Copyable{
         self.type = type
     }
     
+    init(startPoint: CGPoint, endPoint: CGPoint) {
+        self.startPoint = startPoint
+        self.endPoint = endPoint
+    }
+    
     //    实现equalble协议
     static func == (lhs: RoomElement, rhs: RoomElement) -> Bool {
         lhs.startPoint == rhs.startPoint&&lhs.endPoint == rhs.endPoint&&lhs.direction == rhs.direction&&lhs.type == rhs.type
