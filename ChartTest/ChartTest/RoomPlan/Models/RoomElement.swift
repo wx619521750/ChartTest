@@ -25,7 +25,10 @@ class RoomElement:Equatable,Codable,Copyable{
     var endPoint:CGPoint
     //    元素方向
     var direction:RoomElementDirection{
-        return startPoint.x == endPoint.x ? .left:.top
+        if startPoint.x == endPoint.x {
+            return endPoint.y >= startPoint.y ? .right : .left
+        }
+        return endPoint.x >= startPoint.x ? .top : .bottom
     }
     //    元素类型
     var type:RoomElementType = .wall
@@ -38,6 +41,7 @@ class RoomElement:Equatable,Codable,Copyable{
     var dragingBeginStartPoint:CGPoint = .zero
     var dragingBeginEndPoint:CGPoint = .zero
     var dragingAnchor:RoomElementDragAnchor = .none
+    var dragingBeginDirection:RoomElementDirection?
     
     /// 热力图3D效果开始点坐标
     var outerStartPoint:CGPoint{

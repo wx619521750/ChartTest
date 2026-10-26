@@ -86,7 +86,6 @@ class RoomModel:Codable,Copyable,Equatable{
         try container.encode(self.roomType.rawValue, forKey: .roomType)
         try container.encode(self.testRssi, forKey: .testRssi)
         try container.encode(self.rssiMac, forKey: .rssiMac)
-        self.updateList()
     }
     
     /// 实现codable协议
@@ -96,28 +95,19 @@ class RoomModel:Codable,Copyable,Equatable{
         self.roomType = try container.decode(RoomType.self, forKey: .roomType)
         self.testRssi = try container.decodeIfPresent(CGFloat.self, forKey: .testRssi)
         self.rssiMac = try container.decodeIfPresent(String.self, forKey: .rssiMac) ?? ""
+        self.updateList()
     }
     
     /// 通过房间列表组织数据
     func updateList(){
-        for element in roomElements {
-            element.nextElement = self.getNextElement(from: element)
-            element.preElement = self.getPreviousElement(from: element)
+        // 数组保存轮廓顺序，不能通过重合坐标重新推断连接关系。
+        guard !roomElements.isEmpty else{return}
+        for (index, element) in roomElements.enumerated(){
+            element.preElement = roomElements[(index + roomElements.count - 1) % roomElements.count]
+            element.nextElement = roomElements[(index + 1) % roomElements.count]
         }
-        var tempRoomElements = [RoomElement]()
-        var element = self.roomElements[0]
-        for _ in 0..<self.roomElements.count{
-            tempRoomElements.append(element)
-            if let nextElement:RoomElement = element.nextElement{
-                element = nextElement
-            }else
-            {
-                break
-            }
-        }
-        self.roomElements = tempRoomElements
     }
-    
+
     /// 获取房间的最大最小xy
     /// - Returns: 最大最小xy元组
     func getMinMaxXY()->(CGFloat,CGFloat,CGFloat,CGFloat){
@@ -141,40 +131,53 @@ class RoomModel:Codable,Copyable,Equatable{
     func clearDragingStatus(){
         self.roomElements.forEach({
             $0.dragingAnchor = .none
+            $0.dragingPoint = nil
+            $0.dragingBeginDirection = nil
             $0.dragingBeginEndPoint = .zero
             $0.dragingBeginStartPoint = .zero
         })
     }
     
     func updateDragingStatus(touchPoint:CGPoint){
-        let point1 = CGPoint.init(x: touchPoint.x-RoomModel.roomElementEdge, y: touchPoint.y-RoomModel.roomElementEdge)
-        let point2 = CGPoint.init(x: touchPoint.x+RoomModel.roomElementEdge, y: touchPoint.y-RoomModel.roomElementEdge)
-        let point3 = CGPoint.init(x: touchPoint.x+RoomModel.roomElementEdge, y: touchPoint.y+RoomModel.roomElementEdge)
-        let point4 = CGPoint.init(x: touchPoint.x-RoomModel.roomElementEdge, y: touchPoint.y+RoomModel.roomElementEdge)
-        let rigion = [point1,point2,point3,point4]
-        roomElements.forEach({
-            
-            let elementDragingRigion = self.getElementDragPoints(element: $0)
-            if GeometryTool.pointInRegion(point: touchPoint, region: elementDragingRigion){
-                $0.dragingAnchor = .center
-                $0.dragingBeginStartPoint = $0.startPoint
-                $0.dragingBeginEndPoint = $0.endPoint
+        clearDragingStatus()
+        for element in roomElements{
+            element.dragingBeginDirection = element.direction
+        }
+        // 优先命中上层墙；命中顶点时，同时选择轮廓中连接该顶点的另一条墙。
+        for element in roomElements.reversed(){
+            let startDistance = GeometryTool.getDistance(pointStart: touchPoint, pointEnd: element.startPoint)
+            let endDistance = GeometryTool.getDistance(pointStart: touchPoint, pointEnd: element.endPoint)
+            let anchor:RoomElementDragAnchor
+            if min(startDistance, endDistance) <= RoomModel.roomElementEdge{
+                anchor = startDistance <= endDistance ? .start : .end
+            }else if GeometryTool.pointInRegion(point: touchPoint, region: getElementDragPoints(element: element)){
+                anchor = .center
+            }else{
+                continue
             }
-            if GeometryTool.pointInRegion(point: $0.startPoint, region: rigion){
-                $0.dragingAnchor = .start
-                $0.dragingBeginStartPoint = $0.startPoint
-                $0.dragingBeginEndPoint = $0.endPoint
+            element.dragingAnchor = anchor
+            element.dragingBeginStartPoint = element.startPoint
+            element.dragingBeginEndPoint = element.endPoint
+            let neighbor:RoomElement?
+            switch anchor{
+            case .start: neighbor = getPreviousElement(from: element)
+            case .end: neighbor = getNextElement(from: element)
+            case .center,.none: neighbor = nil
             }
-            if GeometryTool.pointInRegion(point: $0.endPoint, region: rigion){
-                $0.dragingAnchor = .end
-                $0.dragingBeginStartPoint = $0.startPoint
-                $0.dragingBeginEndPoint = $0.endPoint
+            if let neighbor = neighbor,neighbor !== element{
+                let sharesVertex = anchor == .start
+                    ? neighbor.endPoint == element.startPoint
+                    : neighbor.startPoint == element.endPoint
+                if sharesVertex{
+                    neighbor.dragingAnchor = anchor == .start ? .end : .start
+                    neighbor.dragingBeginStartPoint = neighbor.startPoint
+                    neighbor.dragingBeginEndPoint = neighbor.endPoint
+                }
             }
-            
-            
-        })
+            break
+        }
     }
-    
+
     func updateElementDragingPoint(touchPoint:CGPoint){
         
         roomElements.forEach({
@@ -229,17 +232,15 @@ class RoomModel:Codable,Copyable,Equatable{
     
     ///获取当前元素前一个
     func getPreviousElement(from element:RoomElement)->RoomElement?{
-        return self.roomElements.first { ele in
-            ele.endPoint == element.startPoint
-        }
+        guard let index = roomElements.firstIndex(where: { $0 === element }) else{return nil}
+        return roomElements[(index + roomElements.count - 1) % roomElements.count]
     }
     //获取当前元素后一个
     func getNextElement(from element:RoomElement)->RoomElement?{
-        return self.roomElements.first { ele in
-            ele.startPoint == element.endPoint
-        }
+        guard let index = roomElements.firstIndex(where: { $0 === element }) else{return nil}
+        return roomElements[(index + 1) % roomElements.count]
     }
-    
+
     /// 获取room的所有顶点
     func getPointsFromElement() -> [CGPoint]{
         return roomElements.map { element in
@@ -335,7 +336,7 @@ class RoomModel:Codable,Copyable,Equatable{
     func getElementDragPoints(element:RoomElement) -> [CGPoint]{
         var points = [CGPoint]()
         let index = self.roomElements.firstIndex { ele in
-            ele == element
+            ele === element
         }
         guard let index = index else{return points}
         var startOuterPoint = CGPoint.zero
@@ -344,7 +345,7 @@ class RoomModel:Codable,Copyable,Equatable{
         var endInnerPoint = CGPoint.zero
         let outerPoints = self.getOuterPointsFromElement()
         let innerPoints = self.getInnerPointsFromElement()
-        if outerPoints.count==0 || innerPoints.count==0 {
+        if outerPoints.count != roomElements.count || innerPoints.count != roomElements.count {
             return points
         }
         startOuterPoint = outerPoints[index]
@@ -414,7 +415,7 @@ class RoomModel:Codable,Copyable,Equatable{
             switch element.dragingAnchor{
                 
             case .start:
-                switch element.direction.axis{
+                switch (element.dragingBeginDirection ?? element.direction).axis{
                 case .horizontal:
                     element.startPoint.y = element.dragingBeginStartPoint.y + offsetY
                     element.startPoint.x = element.dragingBeginStartPoint.x + offsetX
@@ -426,7 +427,7 @@ class RoomModel:Codable,Copyable,Equatable{
                     break
                 }
             case .end:
-                switch element.direction.axis{
+                switch (element.dragingBeginDirection ?? element.direction).axis{
                 case .horizontal:
                     element.startPoint.y = element.dragingBeginStartPoint.y + offsetY
                     element.endPoint.y = element.dragingBeginEndPoint.y + offsetY
@@ -438,7 +439,7 @@ class RoomModel:Codable,Copyable,Equatable{
                     break
                 }
             case .center:
-                switch element.direction.axis{
+                switch (element.dragingBeginDirection ?? element.direction).axis{
                 case .horizontal:
                     element.startPoint.y = element.dragingBeginStartPoint.y + offsetY
                     element.endPoint.y = element.dragingBeginEndPoint.y + offsetY
@@ -512,9 +513,10 @@ class RoomModel:Codable,Copyable,Equatable{
     }
     //分割元素
     func divideElement(devidePoint:CGPoint,element:RoomElement){
+        guard let index = roomElements.firstIndex(where: { $0 === element }) else{return}
         let newElement = RoomElement.init(startPoint: devidePoint, endPoint: element.endPoint, direction: element.direction, type: element.type)
         element.endPoint = devidePoint
-        self.roomElements.append(newElement)
+        self.roomElements.insert(newElement, at: index + 1)
         self.updateList()
     }
     
@@ -539,69 +541,70 @@ class RoomModel:Codable,Copyable,Equatable{
     /// 通过当前元素位置更新首尾的元素坐标
     /// - Parameter element: 当前元素
     func updatePreNextElemnt(element:RoomElement){
-        guard let preElement = element.preElement else{return}
-        guard let nextElement = element.nextElement else{return}
-        switch element.direction{
-        case .top,.bottom:
-            if element.direction.axis == nextElement.direction.axis{
-                let endToNextStartOffset = element.endPoint.y - nextElement.startPoint.y
-                var newElement:RoomElement
-                if endToNextStartOffset != 0{
-                    newElement = RoomElement.init(startPoint: element.endPoint, endPoint: nextElement.startPoint, direction: endToNextStartOffset > 0 ? .left:.right, type: .wall)
-                    self.roomElements.append(newElement)
-                }
+        guard let preElement = element.preElement,let nextElement = element.nextElement else{return}
+        let axis = (element.dragingBeginDirection ?? element.direction).axis
+        let previousAxis = (preElement.dragingBeginDirection ?? preElement.direction).axis
+        let nextAxis = (nextElement.dragingBeginDirection ?? nextElement.direction).axis
+
+        if axis != previousAxis{
+            alignConnectedElements(from: element, backwards: true)
+        }else{
+            if axis == .horizontal{
+                preElement.endPoint.x = element.startPoint.x
             }else{
-                element.nextElement?.startPoint = element.endPoint
+                preElement.endPoint.y = element.startPoint.y
             }
-            if element.direction.axis == preElement.direction.axis{
-                let startToPreEndOffset = element.startPoint.y - preElement.endPoint.y
-                var newElement:RoomElement
-                if startToPreEndOffset != 0{
-                    newElement = RoomElement.init(startPoint: preElement.endPoint, endPoint: element.startPoint, direction: startToPreEndOffset > 0 ? .right:.left, type: .wall)
-                    self.roomElements.append(newElement)
-                }
-            }else{
-                element.preElement?.endPoint = element.startPoint
+            if preElement.endPoint != element.startPoint,
+               let index = roomElements.firstIndex(where: { $0 === element }){
+                let connector = RoomElement(startPoint: preElement.endPoint, endPoint: element.startPoint)
+                connector.dragingBeginDirection = connector.direction
+                roomElements.insert(connector, at: index)
             }
-        case .left,.right:
-            if element.direction.axis == nextElement.direction.axis{
-                let endToNextStartOffset = element.endPoint.x - nextElement.startPoint.x
-                var newElement:RoomElement
-                if endToNextStartOffset != 0{
-                    newElement = RoomElement.init(startPoint: element.endPoint, endPoint: nextElement.startPoint, direction: endToNextStartOffset > 0 ? .bottom:.top, type: .wall)
-                    self.roomElements.append(newElement)
-                }
-            }else{
-                element.nextElement?.startPoint = element.endPoint
-            }
-            if element.direction.axis == preElement.direction.axis{
-                let startToPreEndOffset = element.startPoint.x - preElement.endPoint.x
-                var newElement:RoomElement
-                if startToPreEndOffset != 0{
-                    newElement = RoomElement.init(startPoint: preElement.endPoint, endPoint: element.startPoint, direction: startToPreEndOffset > 0 ? .top:.bottom, type: .wall)
-                    self.roomElements.append(newElement)
-                }
-            }else{
-                element.preElement?.endPoint = element.startPoint
-            }
-            
         }
-        
-        if element.preElement?.elementLength == 0{
-            self.roomElements.removeAll { ele in
-                ele.elementLength == 0
+        if axis != nextAxis{
+            alignConnectedElements(from: element, backwards: false)
+        }else{
+            if axis == .horizontal{
+                nextElement.startPoint.x = element.endPoint.x
+            }else{
+                nextElement.startPoint.y = element.endPoint.y
             }
-            print("remove element")
-        }
-        if element.nextElement?.elementLength == 0{
-            self.roomElements.removeAll { ele in
-                ele.elementLength == 0
+            if element.endPoint != nextElement.startPoint,
+               let index = roomElements.firstIndex(where: { $0 === element }){
+                let connector = RoomElement(startPoint: element.endPoint, endPoint: nextElement.startPoint)
+                connector.dragingBeginDirection = connector.direction
+                roomElements.insert(connector, at: index + 1)
             }
-            print("remove element")
         }
-        
+        // 拖动中保留缩到零长度的相邻墙，允许手指越过或返回原顶点。
     }
-    
-    
-    
+
+    /// 传播顶点变化，同时保持相邻墙的原轴向，避免生成斜墙。
+    private func alignConnectedElements(from element:RoomElement, backwards:Bool){
+        var current = element
+        var target = backwards ? element.startPoint : element.endPoint
+        for _ in 0..<max(roomElements.count - 1, 0){
+            guard let neighbor = backwards ? current.preElement : current.nextElement,
+                  neighbor !== element else{break}
+            let axis = (neighbor.dragingBeginDirection ?? neighbor.direction).axis
+            let oldFarPoint = backwards ? neighbor.startPoint : neighbor.endPoint
+            var farPoint = oldFarPoint
+            if axis == .horizontal{
+                farPoint.y = target.y
+            }else{
+                farPoint.x = target.x
+            }
+            if backwards{
+                neighbor.endPoint = target
+                neighbor.startPoint = farPoint
+            }else{
+                neighbor.startPoint = target
+                neighbor.endPoint = farPoint
+            }
+            if farPoint == oldFarPoint{break}
+            target = farPoint
+            current = neighbor
+        }
+    }
+
 }
