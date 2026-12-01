@@ -142,6 +142,8 @@ class RoomModel:Codable,Copyable,Equatable{
         clearDragingStatus()
         for element in roomElements{
             element.dragingBeginDirection = element.direction
+            element.dragingBeginStartPoint = element.startPoint
+            element.dragingBeginEndPoint = element.endPoint
         }
         // 优先命中上层墙；命中顶点时，同时选择轮廓中连接该顶点的另一条墙。
         for element in roomElements.reversed(){
@@ -442,9 +444,48 @@ class RoomModel:Codable,Copyable,Equatable{
             }
         }
         // 重新从手势起点计算，保证两条墙共享相同顶点，且吸附不会逐帧累积。
-        applyDragOffset(CGPoint(x: offset.x + (snapX ?? 0), y: offset.y + (snapY ?? 0)),
-                        to: draggingElements)
+        var finalOffset = CGPoint(x: offset.x + (snapX ?? 0), y: offset.y + (snapY ?? 0))
+        applyDragOffset(finalOffset, to: draggingElements)
         udpateRoomElementAfterMoved()
+        // 用同一组手势偏移收拢短墙，保证共享顶点和相邻墙仍然连接。
+        for _ in 0..<roomElements.count{
+            let collapse = shortWallCollapseOffset()
+            guard collapse != .zero else{break}
+            finalOffset.x += collapse.x
+            finalOffset.y += collapse.y
+            applyDragOffset(finalOffset, to: draggingElements)
+            udpateRoomElementAfterMoved()
+        }
+    }
+
+    private func shortWallCollapseOffset()->CGPoint{
+        var offsetX:CGFloat?
+        var offsetY:CGFloat?
+        for element in roomElements{
+            guard let direction = element.dragingBeginDirection else{continue}
+            let horizontal = direction.axis == .horizontal
+            let start = horizontal ? element.startPoint.x : element.startPoint.y
+            let end = horizontal ? element.endPoint.x : element.endPoint.y
+            let beginStart = horizontal ? element.dragingBeginStartPoint.x : element.dragingBeginStartPoint.y
+            let beginEnd = horizontal ? element.dragingBeginEndPoint.x : element.dragingBeginEndPoint.y
+            let length = abs(end - start)
+            guard length > 0,length <= RoomModel.elementAdsorbDistance,
+                  length < abs(beginEnd - beginStart) else{continue}
+            let delta:CGFloat
+            if start != beginStart,end == beginEnd{
+                delta = end - start
+            }else if end != beginEnd,start == beginStart{
+                delta = start - end
+            }else{
+                continue
+            }
+            if horizontal{
+                if abs(delta) < abs(offsetX ?? .infinity){offsetX = delta}
+            }else{
+                if abs(delta) < abs(offsetY ?? .infinity){offsetY = delta}
+            }
+        }
+        return CGPoint(x: offsetX ?? 0, y: offsetY ?? 0)
     }
 
     private func applyDragOffset(_ offset:CGPoint,to elements:[RoomElement]){
@@ -544,6 +585,8 @@ class RoomModel:Codable,Copyable,Equatable{
                let index = roomElements.firstIndex(where: { $0 === element }){
                 let connector = RoomElement(startPoint: preElement.endPoint, endPoint: element.startPoint)
                 connector.dragingBeginDirection = connector.direction
+                connector.dragingBeginStartPoint = connector.startPoint
+                connector.dragingBeginEndPoint = connector.endPoint
                 roomElements.insert(connector, at: index)
             }
         }
@@ -559,6 +602,8 @@ class RoomModel:Codable,Copyable,Equatable{
                let index = roomElements.firstIndex(where: { $0 === element }){
                 let connector = RoomElement(startPoint: element.endPoint, endPoint: nextElement.startPoint)
                 connector.dragingBeginDirection = connector.direction
+                connector.dragingBeginStartPoint = connector.startPoint
+                connector.dragingBeginEndPoint = connector.endPoint
                 roomElements.insert(connector, at: index + 1)
             }
         }
