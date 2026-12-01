@@ -141,7 +141,7 @@
 			mainGroup = 4B13743A2F1644160017AB36;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				4B55C937307E100100F89D52 /* XCLocalSwiftPackageReference "../LineChartKit" */,
+				4B55C937307E100100F89D52 /* XCRemoteSwiftPackageReference "LineChartKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 4B1374442F1644160017AB36 /* Products */;
@@ -429,16 +429,21 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCLocalSwiftPackageReference section */
-		4B55C937307E100100F89D52 /* XCLocalSwiftPackageReference "../LineChartKit" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = ../LineChartKit;
+/* Begin XCRemoteSwiftPackageReference section */
+		4B55C937307E100100F89D52 /* XCRemoteSwiftPackageReference "LineChartKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/wx619521750/LineChartKit.git";
+			requirement = {
+				kind = revision;
+				revision = 788efa4a18dad07094439860324320de56626492;
+			};
 		};
-/* End XCLocalSwiftPackageReference section */
+/* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		4B55C938307E100100F89D52 /* LineChartKit */ = {
 			isa = XCSwiftPackageProductDependency;
+			package = 4B55C937307E100100F89D52 /* XCRemoteSwiftPackageReference "LineChartKit" */;
 			productName = LineChartKit;
 		};
 /* End XCSwiftPackageProductDependency section */
