@@ -1,0 +1,6 @@
+# Xcode per-user settings and generated schemes
+xcuserdata/
+
+# Xcode regenerates this workspace lock when switching package overrides.
+# ChartTest.xcodeproj pins LineChartKit to an exact revision.
+/ChartTest/ChartTest.xcworkspace/xcshareddata/swiftpm/Package.resolved
