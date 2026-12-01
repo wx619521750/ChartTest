@@ -6,6 +6,7 @@
 //
 
 import UIKit
+import LineChartKit
 
 class ChartViewController: UIViewController,SegmentViewDelegate,LineChartViewDelegate {
     
@@ -311,37 +312,37 @@ class ChartViewController: UIViewController,SegmentViewDelegate,LineChartViewDel
         var dateFormat = "HH:mm"
         if range <= 1800{
             dateFormat = "HH:mm"
-            stamps = chartView.drawer.alignedTimestamps(start: minX, end: maxX, step: .minutes(5))
+            stamps = chartView.alignedTimestamps(start: minX, end: maxX, step: .minutes(5))
         }else if range <= 3600{
-            stamps = chartView.drawer.alignedTimestamps(start: minX, end: maxX, step: .minutes(10))
+            stamps = chartView.alignedTimestamps(start: minX, end: maxX, step: .minutes(10))
             dateFormat = "HH:mm:ss"
         }else if range <= 3600*6{
-            stamps = chartView.drawer.alignedTimestamps(start: minX, end: maxX, step: .hours(2))
+            stamps = chartView.alignedTimestamps(start: minX, end: maxX, step: .hours(2))
             dateFormat = "HH:mm:ss"
         }else if range <= 3600*12{
-            stamps = chartView.drawer.alignedTimestamps(start: minX, end: maxX, step: .hours(2))
+            stamps = chartView.alignedTimestamps(start: minX, end: maxX, step: .hours(2))
             dateFormat = "HH:mm"
         }else if range <= 3600*24{
-            stamps = chartView.drawer.alignedTimestamps(start: minX, end: maxX, step: .hours(4))
+            stamps = chartView.alignedTimestamps(start: minX, end: maxX, step: .hours(4))
             dateFormat = "HH:mm"
         }else if range <= 3600*24*7{
-            stamps = chartView.drawer.alignedTimestamps(start: minX, end: maxX, step: .days(1))
+            stamps = chartView.alignedTimestamps(start: minX, end: maxX, step: .days(1))
             dateFormat = "EEE"
         }else if range <= 3600*24*14{
-            stamps = chartView.drawer.alignedTimestamps(start: minX, end: maxX, step: .days(2))
+            stamps = chartView.alignedTimestamps(start: minX, end: maxX, step: .days(2))
             dateFormat = "MM/dd"
         }else if range <= 3600*24*30{
-            stamps = chartView.drawer.alignedTimestamps(start: minX, end: maxX, step: .days(5))
+            stamps = chartView.alignedTimestamps(start: minX, end: maxX, step: .days(5))
             dateFormat = "MM/dd"
         }else if range <= 3600*24*30*6{
-            stamps = chartView.drawer.alignedTimestamps(start: minX, end: maxX, step: .months(1))
+            stamps = chartView.alignedTimestamps(start: minX, end: maxX, step: .months(1))
             dateFormat = "MMM"
         }else if range <= 3600*24*30*12{
-            stamps = chartView.drawer.alignedTimestamps(start: minX, end: maxX, step: .months(2))
+            stamps = chartView.alignedTimestamps(start: minX, end: maxX, step: .months(2))
             dateFormat = "MMM"
         }else{
             let count = range/6/(3600*24*30)
-            stamps = chartView.drawer.alignedTimestamps(start: minX, end: maxX, step: .months(Int(count)))
+            stamps = chartView.alignedTimestamps(start: minX, end: maxX, step: .months(Int(count)))
             dateFormat = "MMM"
         }
         return DateAdaptStampsModel(stamps: stamps, format: dateFormat)

@@ -15,12 +15,14 @@ class LineChartDrawer {
     var layer = CALayer()
     private unowned let chartView: LineChartView
 
+    // MARK: - Lifecycle and Drawing Pipeline
+
+    /// 创建与指定图表视图绑定的绘制器。
     init(chartView: LineChartView) {
         self.chartView = chartView
     }
-    //需要绘制的数据
-    
-    func draw(layer:CALayer,ctx:CGContext,chartModel:ChartModel){
+    /// 按既定层级依次绘制坐标轴、曲线、标签、参考线和 Tooltip。
+    func draw(layer: CALayer, ctx: CGContext, chartModel: ChartModel, visibleData: [ChartPointModel]) {
         self.chartModel = chartModel
         self.layer = layer
         drawAxis(layer: layer, ctx: ctx, chartModel: chartModel, data: chartModel.lineModel.pointsShouldDraw)
@@ -31,14 +33,17 @@ class LineChartDrawer {
         drawAxisLable(layer: layer, ctx: ctx, chartModel: chartModel, data: chartModel.lineModel.pointsShouldDraw)
         drawAxisMaxMinLable(layer: layer, ctx: ctx, chartModel: chartModel, data: chartModel.lineModel.pointsShouldDraw)
         drawAxisDataMaxMinLable(layer: layer, ctx: ctx, chartModel: chartModel, data: chartModel.lineModel.pointsShouldDraw)
-        drawAxisDataAverageLable(layer: layer, ctx: ctx, chartModel: chartModel, data: chartModel.lineModel.pointsShouldDraw)
+        drawAxisDataAverageLabel(layer: layer, ctx: ctx, chartModel: chartModel, data: visibleData)
         drawHVLine(layer: layer, ctx: ctx, chartModel: chartModel, data: chartModel.lineModel.pointsShouldDraw)
         drawItemCircle(layer: layer, ctx: ctx, chartModel: chartModel, data: chartModel.lineModel.pointsShouldDraw)
     }
-    
-    
-    
-    //绘制坐标轴
+}
+
+// MARK: - Coordinate Axis Frame
+
+extension LineChartDrawer {
+
+    /// 根据四个方向的轴线配置绘制图表边界轴线。
     func drawAxis(layer:CALayer,ctx:CGContext,chartModel:ChartModel,data:[ChartPointModel]){
         ctx.saveGState()
         switch chartModel.topAxisLineStyle {
@@ -160,7 +165,13 @@ class LineChartDrawer {
         ctx.restoreGState()
         
     }
-    //绘制数据曲线
+}
+
+// MARK: - Curve Paths and Gaps
+
+extension LineChartDrawer {
+
+    /// 生成曲线路径，并绘制背景渐变、阴影和按区域分色的线条。
     func drawLine(layer:CALayer,ctx:CGContext,chartModel:ChartModel,data:[ChartPointModel]){
         guard data.count>0 else{
             return
@@ -280,6 +291,7 @@ class LineChartDrawer {
     }
 
     //一次遍历生成曲线路径和曲线下方面积路径，避免背景和线条重复计算贝塞尔曲线
+    /// 一次遍历同时生成曲线描边路径和曲线下方面积路径。
     private func makeLineAndAreaPaths(
         layer: CALayer,
         chartModel: ChartModel,
@@ -301,88 +313,140 @@ class LineChartDrawer {
             let points = segment.map {
                 ptPointFromPoint(point: .init(x: $0.x, y: $0.y))
             }
-            guard let firstPoint = points.first else { continue }
-            linePath.move(to: firstPoint)
-
-            if points.count > 1 {
-                hasAreaPath = true
-                areaPath.move(to: CGPoint(x: firstPoint.x, y: bottomY))
-                areaPath.addLine(to: firstPoint)
-            }
-
-            switch chartModel.lineModel.datalineStyle {
-            case .straight:
-                for pt in points.dropFirst() {
-                    linePath.addLine(to: pt)
-                    areaPath.addLine(to: pt)
-                }
-            case .bezier:
-                for index in 1..<points.count {
-                    let prePt = points[index - 1]
-                    let pt = points[index]
-                    if shouldFallbackToStraightLine(from: prePt, to: pt) {
-                        // 点在屏幕上非常密集时，贝塞尔视觉差异很小，退化为直线可明显减少路径计算。
-                        linePath.addLine(to: pt)
-                        areaPath.addLine(to: pt)
-                    } else {
-                        let t = 0.5
-                        let control1 = CGPoint(x: prePt.x + (pt.x - prePt.x) * t, y: prePt.y)
-                        let control2 = CGPoint(x: pt.x - (pt.x - prePt.x) * t, y: pt.y)
-                        linePath.addCurve(to: pt, control1: control1, control2: control2)
-                        areaPath.addCurve(to: pt, control1: control1, control2: control2)
-                    }
-                }
-            case .monotoneCubic:
-                let controls = monotoneCubicControlPoints(points)
-                for index in controls.indices {
-                    let startPoint = points[index]
-                    let endPoint = points[index + 1]
-                    if shouldFallbackToStraightLine(from: startPoint, to: endPoint) {
-                        linePath.addLine(to: endPoint)
-                        areaPath.addLine(to: endPoint)
-                    } else {
-                        linePath.addCurve(
-                            to: endPoint,
-                            control1: controls[index].control1,
-                            control2: controls[index].control2
-                        )
-                        areaPath.addCurve(
-                            to: endPoint,
-                            control1: controls[index].control1,
-                            control2: controls[index].control2
-                        )
-                    }
-                }
-            case .catmullRom:
-                let controls = catmullRomControlPoints(points)
-                for index in controls.indices {
-                    let startPoint = points[index]
-                    let endPoint = points[index + 1]
-                    if shouldFallbackToStraightLine(from: startPoint, to: endPoint) {
-                        linePath.addLine(to: endPoint)
-                        areaPath.addLine(to: endPoint)
-                    } else {
-                        linePath.addCurve(
-                            to: endPoint,
-                            control1: controls[index].control1,
-                            control2: controls[index].control2
-                        )
-                        areaPath.addCurve(
-                            to: endPoint,
-                            control1: controls[index].control1,
-                            control2: controls[index].control2
-                        )
-                    }
-                }
-            }
-
-            if let lastPoint = points.last, points.count > 1 {
-                areaPath.addLine(to: CGPoint(x: lastPoint.x, y: bottomY))
-                areaPath.closeSubpath()
-            }
+            hasAreaPath = appendDataSegment(
+                points,
+                linePath: linePath,
+                areaPath: areaPath,
+                bottomY: bottomY
+            ) || hasAreaPath
         }
 
         return (linePath, hasAreaPath ? areaPath : nil)
+    }
+
+    @discardableResult
+    /// 将一段连续数据追加到线条路径和面积路径中。
+    private func appendDataSegment(
+        _ points: [CGPoint],
+        linePath: CGMutablePath,
+        areaPath: CGMutablePath,
+        bottomY: CGFloat
+    ) -> Bool {
+        guard let firstPoint = points.first else { return false }
+        linePath.move(to: firstPoint)
+        guard points.count > 1, let lastPoint = points.last else { return false }
+
+        areaPath.move(to: CGPoint(x: firstPoint.x, y: bottomY))
+        areaPath.addLine(to: firstPoint)
+        appendStyledPath(points, linePath: linePath, areaPath: areaPath)
+        areaPath.addLine(to: CGPoint(x: lastPoint.x, y: bottomY))
+        areaPath.closeSubpath()
+        return true
+    }
+
+    /// 按当前线条样式选择对应的路径构建算法。
+    private func appendStyledPath(
+        _ points: [CGPoint],
+        linePath: CGMutablePath,
+        areaPath: CGMutablePath
+    ) {
+        switch chartModel.lineModel.datalineStyle {
+        case .straight:
+            appendStraightPath(points, linePath: linePath, areaPath: areaPath)
+        case .bezier:
+            appendBezierPath(points, linePath: linePath, areaPath: areaPath)
+        case .monotoneCubic:
+            appendControlledPath(
+                points,
+                controls: monotoneCubicControlPoints(points),
+                linePath: linePath,
+                areaPath: areaPath
+            )
+        case .catmullRom:
+            appendControlledPath(
+                points,
+                controls: catmullRomControlPoints(points),
+                linePath: linePath,
+                areaPath: areaPath
+            )
+        }
+    }
+
+    /// 使用直线连接全部数据点。
+    private func appendStraightPath(
+        _ points: [CGPoint],
+        linePath: CGMutablePath,
+        areaPath: CGMutablePath
+    ) {
+        for point in points.dropFirst() {
+            linePath.addLine(to: point)
+            areaPath.addLine(to: point)
+        }
+    }
+
+    /// 使用水平控制点为相邻数据点生成贝塞尔曲线。
+    private func appendBezierPath(
+        _ points: [CGPoint],
+        linePath: CGMutablePath,
+        areaPath: CGMutablePath
+    ) {
+        for index in 1..<points.count {
+            let startPoint = points[index - 1]
+            let endPoint = points[index]
+            let control1 = CGPoint(
+                x: startPoint.x + (endPoint.x - startPoint.x) * 0.5,
+                y: startPoint.y
+            )
+            let control2 = CGPoint(
+                x: endPoint.x - (endPoint.x - startPoint.x) * 0.5,
+                y: endPoint.y
+            )
+            appendCurveOrLine(
+                from: startPoint,
+                to: endPoint,
+                control1: control1,
+                control2: control2,
+                linePath: linePath,
+                areaPath: areaPath
+            )
+        }
+    }
+
+    /// 使用已经计算好的控制点追加三次贝塞尔曲线。
+    private func appendControlledPath(
+        _ points: [CGPoint],
+        controls: [(control1: CGPoint, control2: CGPoint)],
+        linePath: CGMutablePath,
+        areaPath: CGMutablePath
+    ) {
+        for index in controls.indices {
+            appendCurveOrLine(
+                from: points[index],
+                to: points[index + 1],
+                control1: controls[index].control1,
+                control2: controls[index].control2,
+                linePath: linePath,
+                areaPath: areaPath
+            )
+        }
+    }
+
+    /// 根据屏幕距离决定追加曲线段还是退化后的直线段。
+    private func appendCurveOrLine(
+        from startPoint: CGPoint,
+        to endPoint: CGPoint,
+        control1: CGPoint,
+        control2: CGPoint,
+        linePath: CGMutablePath,
+        areaPath: CGMutablePath
+    ) {
+        guard !shouldFallbackToStraightLine(from: startPoint, to: endPoint) else {
+            linePath.addLine(to: endPoint)
+            areaPath.addLine(to: endPoint)
+            return
+        }
+        linePath.addCurve(to: endPoint, control1: control1, control2: control2)
+        areaPath.addCurve(to: endPoint, control1: control1, control2: control2)
     }
 
     /// 当相邻点的屏幕 X 距离小于配置阈值时，将当前曲线段退化为直线。
@@ -413,23 +477,12 @@ class LineChartDrawer {
         tangents[0] = slopes[0]
         tangents[points.count - 1] = slopes[slopes.count - 1]
 
-        if points.count > 2 {
-            for index in 1..<(points.count - 1) {
-                let previousSlope = slopes[index - 1]
-                let nextSlope = slopes[index]
-                guard previousSlope * nextSlope > 0 else {
-                    tangents[index] = 0
-                    continue
-                }
-
-                let previousInterval = max(intervals[index - 1], minimumDistance)
-                let nextInterval = max(intervals[index], minimumDistance)
-                let firstWeight = 2 * nextInterval + previousInterval
-                let secondWeight = nextInterval + 2 * previousInterval
-                tangents[index] = (firstWeight + secondWeight)
-                    / (firstWeight / previousSlope + secondWeight / nextSlope)
-            }
-        }
+        updateInteriorTangents(
+            &tangents,
+            intervals: intervals,
+            slopes: slopes,
+            minimumDistance: minimumDistance
+        )
 
         return intervals.indices.map { index in
             let distanceX = intervals[index]
@@ -444,6 +497,31 @@ class LineChartDrawer {
                     y: points[index + 1].y - tangents[index + 1] * controlDistance
                 )
             )
+        }
+    }
+
+    /// 根据相邻斜率更新单调三次曲线的内部切线。
+    private func updateInteriorTangents(
+        _ tangents: inout [CGFloat],
+        intervals: [CGFloat],
+        slopes: [CGFloat],
+        minimumDistance: CGFloat
+    ) {
+        guard tangents.count > 2 else { return }
+        for index in 1..<(tangents.count - 1) {
+            let previousSlope = slopes[index - 1]
+            let nextSlope = slopes[index]
+            guard previousSlope * nextSlope > 0 else {
+                tangents[index] = 0
+                continue
+            }
+
+            let previousInterval = max(intervals[index - 1], minimumDistance)
+            let nextInterval = max(intervals[index], minimumDistance)
+            let firstWeight = 2 * nextInterval + previousInterval
+            let secondWeight = nextInterval + 2 * previousInterval
+            tangents[index] = (firstWeight + secondWeight)
+                / (firstWeight / previousSlope + secondWeight / nextSlope)
         }
     }
 
@@ -586,14 +664,13 @@ class LineChartDrawer {
         var current: [ChartPointModel] = []
 
         for item in data {
-            if item.dataType == .gap {
-                if !current.isEmpty {
-                    segments.append(current)
-                    current.removeAll()
-                }
-            } else {
+            guard item.dataType == .gap else {
                 current.append(item)
+                continue
             }
+            guard !current.isEmpty else { continue }
+            segments.append(current)
+            current.removeAll()
         }
 
         if !current.isEmpty {
@@ -603,6 +680,7 @@ class LineChartDrawer {
         return segments
     }
     
+    /// 返回当前数据线样式配置的线宽。
     func getLineWidth()->CGFloat{
         var lineWidth:CGFloat = 1
         switch chartModel.lineModel.datalineStyle{
@@ -669,233 +747,306 @@ class LineChartDrawer {
         }
         
     }
-    
-    
-    //绘制水平垂直的线条
+}
+
+// MARK: - Axis Reference Lines
+
+extension LineChartDrawer {
+
+    /// 绘制模型中配置的全部水平参考线和垂直参考线。
     func drawHVLine(layer:CALayer,ctx:CGContext,chartModel:ChartModel,data:[ChartPointModel]){
         for horizontalLine in chartModel.horizontalLines {
-            ctx.saveGState()
-//            let clipRect = CGRect(
-//                x: chartModel.chartContentInsert.left,
-//                y: chartModel.chartContentInsert.top,
-//                width: layer.bounds.width - chartModel.chartContentInsert.left - chartModel.chartContentInsert.right,
-//                height: layer.bounds.height - chartModel.chartContentInsert.top - chartModel.chartContentInsert.bottom
-//            )
-//
-//            ctx.clip(to: clipRect)
-            var point = ptPointFromPoint(point: .init(x: 0, y: horizontalLine.y))
-            switch horizontalLine.lineStyle {
-            case .line(let width, let color):
-                ctx.setLineWidth(width)
-                ctx.setStrokeColor(color.cgColor)
-                ctx.setLineDash(phase: 0, lengths: [])
-            case .dashLine(let width, let color, let lengths):
-                ctx.setLineWidth(width)
-                ctx.setStrokeColor(color.cgColor)
-                ctx.setLineDash(phase: 0, lengths: lengths)
-            case .none:
-                ctx.restoreGState()
-                continue
-            }
-            let startPoint = CGPoint.init(x: chartModel.chartContentInsert.left, y: point.y)
-            let endPoint = CGPoint.init(x: layer.bounds.width-chartModel.chartContentInsert.right, y: point.y)
-            ctx.move(to: startPoint)
-            ctx.addLine(to: endPoint)
-            ctx.strokePath()
-            ctx.restoreGState()
-            let padding = UIEdgeInsets.init(top: 4, left: 6, bottom: 4, right: 6)
-            switch horizontalLine.lableStyle {
-                
-            case .left(let color, let font, let offset):
-                point.x = chartModel.chartContentInsert.left+(offset ?? 0)
-                if point.y<chartModel.chartContentInsert.top||point.y>layer.bounds.height-chartModel.chartContentInsert.bottom{
-                    continue
-                }
-                let str = horizontalLineAttributedText(horizontalLine, color: color, font: font)
-                let positions = horizontalLinesMaxMinDrawY(insert: padding, distance: 4)
-                let y = horizontalLine.y == chartModel.horizontalLines.map(\.y).min() ? positions.0 : positions.1
-                UIGraphicsPushContext(ctx)
-                drawText(str, point: CGPoint(x: point.x, y: y), anchor: .maxxcentery, backgroundColor: color.withAlphaComponent(0.1), padding: padding)
-                UIGraphicsPopContext()
-            case .right(let color, let font, let offset):
-                point.x = layer.bounds.width-chartModel.chartContentInsert.right+(offset ?? 0)
-                if point.y<chartModel.chartContentInsert.top||point.y>layer.bounds.height-chartModel.chartContentInsert.bottom{
-                    continue
-                }
-                let str = horizontalLineAttributedText(horizontalLine, color: color, font: font)
-                let positions = horizontalLinesMaxMinDrawY(insert: padding, distance: 4)
-                let y = horizontalLine.y == chartModel.horizontalLines.map(\.y).min() ? positions.0 : positions.1
-                UIGraphicsPushContext(ctx)
-                drawText(str, point: CGPoint(x: point.x, y: y), anchor: .minxcentery, backgroundColor: color.withAlphaComponent(0.1), padding: padding)
-                UIGraphicsPopContext()
-            default:break
-            }
-            
+            drawHorizontalLine(horizontalLine, ctx: ctx)
         }
+
         ctx.saveGState()
+        defer { ctx.restoreGState() }
         let clipRect = CGRect(
             x: chartModel.chartContentInsert.left,
             y: chartModel.chartContentInsert.top,
             width: layer.bounds.width - chartModel.chartContentInsert.left - chartModel.chartContentInsert.right,
             height: layer.bounds.height - chartModel.chartContentInsert.top - chartModel.chartContentInsert.bottom
         )
-        
         ctx.clip(to: clipRect)
         for verticalLine in chartModel.verticalLines {
-            let point = ptPointFromPoint(point: .init(x: verticalLine.x, y: 0))
-            
-            switch verticalLine.lineStyle {
-            case .line(let width, let color):
-                ctx.setLineWidth(width)
-                ctx.setStrokeColor(color.cgColor)
-                ctx.setLineDash(phase: 0, lengths: [])
-            case .dashLine(let width, let color, let lengths):
-                ctx.setLineWidth(width)
-                ctx.setStrokeColor(color.cgColor)
-                ctx.setLineDash(phase: 0, lengths: lengths)
-            case .none:
-                continue
-            }
-            let startPoint = CGPoint.init(x: point.x, y: chartModel.chartContentInsert.top)
-            let endPoint = CGPoint.init(x: point.x, y: layer.bounds.height-chartModel.chartContentInsert.bottom)
-            ctx.move(to: startPoint)
-            ctx.addLine(to: endPoint)
-            ctx.strokePath()
+            drawVerticalLine(verticalLine, ctx: ctx)
         }
-        ctx.restoreGState()
     }
-    
-    //绘制圆点和数据详情
+
+    /// 绘制一条水平参考线及其可选标签。
+    private func drawHorizontalLine(_ line: HorizontalLine, ctx: CGContext) {
+        let point = ptPointFromPoint(point: .init(x: 0, y: line.y))
+        guard drawHorizontalLineStroke(line, y: point.y, ctx: ctx) else { return }
+        drawHorizontalLineLabel(line, point: point, ctx: ctx)
+    }
+
+    @discardableResult
+    /// 配置并描绘水平参考线，返回该线是否需要继续绘制标签。
+    private func drawHorizontalLineStroke(_ line: HorizontalLine, y: CGFloat, ctx: CGContext) -> Bool {
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        guard configureLineStyle(line.lineStyle, ctx: ctx) else { return false }
+        ctx.move(to: CGPoint(x: chartModel.chartContentInsert.left, y: y))
+        ctx.addLine(to: CGPoint(x: layer.bounds.width - chartModel.chartContentInsert.right, y: y))
+        ctx.strokePath()
+        return true
+    }
+
+    /// 根据标签方向配置绘制水平参考线标签。
+    private func drawHorizontalLineLabel(
+        _ line: HorizontalLine,
+        point: CGPoint,
+        ctx: CGContext
+    ) {
+        let contentBottom = layer.bounds.height - chartModel.chartContentInsert.bottom
+        guard point.y >= chartModel.chartContentInsert.top, point.y <= contentBottom else { return }
+
+        switch line.lableStyle {
+        case .left(let color, let font, let offset):
+            drawHorizontalLineLabel(
+                line,
+                x: chartModel.chartContentInsert.left + (offset ?? 0),
+                anchor: .maxxcentery,
+                color: color,
+                font: font,
+                ctx: ctx
+            )
+        case .right(let color, let font, let offset):
+            drawHorizontalLineLabel(
+                line,
+                x: layer.bounds.width - chartModel.chartContentInsert.right + (offset ?? 0),
+                anchor: .minxcentery,
+                color: color,
+                font: font,
+                ctx: ctx
+            )
+        default:
+            return
+        }
+    }
+
+    /// 在指定锚点绘制单个水平参考线富文本标签。
+    private func drawHorizontalLineLabel(
+        _ line: HorizontalLine,
+        x: CGFloat,
+        anchor: TextDrawAnchor,
+        color: UIColor,
+        font: UIFont,
+        ctx: CGContext
+    ) {
+        let padding = UIEdgeInsets(top: 4, left: 6, bottom: 4, right: 6)
+        let positions = horizontalLinesMaxMinDrawY(insert: padding, distance: 4)
+        let y = line.y == chartModel.horizontalLines.map(\.y).min() ? positions.0 : positions.1
+        let text = horizontalLineAttributedText(line, color: color, font: font)
+        UIGraphicsPushContext(ctx)
+        _ = drawText(
+            text,
+            point: CGPoint(x: x, y: y),
+            anchor: anchor,
+            backgroundColor: color.withAlphaComponent(0.1),
+            padding: padding
+        )
+        UIGraphicsPopContext()
+    }
+
+    /// 绘制一条裁剪在内容区域内的垂直参考线。
+    private func drawVerticalLine(_ line: VerticalLine, ctx: CGContext) {
+        guard configureLineStyle(line.lineStyle, ctx: ctx) else { return }
+        let x = ptPointFromPoint(point: .init(x: line.x, y: 0)).x
+        ctx.move(to: CGPoint(x: x, y: chartModel.chartContentInsert.top))
+        ctx.addLine(to: CGPoint(x: x, y: layer.bounds.height - chartModel.chartContentInsert.bottom))
+        ctx.strokePath()
+    }
+
+    /// 将实线或虚线样式应用到上下文，并返回是否需要描边。
+    private func configureLineStyle(_ style: LineStyle, ctx: CGContext) -> Bool {
+        switch style {
+        case .line(let width, let color):
+            ctx.setLineWidth(width)
+            ctx.setStrokeColor(color.cgColor)
+            ctx.setLineDash(phase: 0, lengths: [])
+            return true
+        case .dashLine(let width, let color, let lengths):
+            ctx.setLineWidth(width)
+            ctx.setStrokeColor(color.cgColor)
+            ctx.setLineDash(phase: 0, lengths: lengths)
+            return true
+        case .none:
+            return false
+        }
+    }
+}
+
+// MARK: - Tooltip Selection
+
+extension LineChartDrawer {
+
+    /// 绘制当前选中数据点的圆点、引导线和 Tooltip。
     func drawItemCircle(layer:CALayer,ctx:CGContext,chartModel:ChartModel,data:[ChartPointModel]){
-        
-        
         guard  let item = data.first(where: {$0.style != .normal}) else{return}
         guard case let .circle(radius ,width ,color) =  item.style else{return}
         let point = ptPointFromPoint(point: .init(x: item.x, y: item.y))
-        if chartModel.chartContentInsert.left>point.x||point.x>layer.bounds.width-chartModel.chartContentInsert.right||chartModel.chartContentInsert.top>point.y||point.y>layer.bounds.height-chartModel.chartContentInsert.bottom{
+        guard isInsideChartContent(point) else { return }
+
+        if item.dataType == .data {
+            drawSelectedDataIndicator(
+                item: item,
+                point: point,
+                radius: radius,
+                width: width,
+                defaultColor: color,
+                ctx: ctx
+            )
+            drawDataTooltip(item: item, ctx: ctx)
             return
         }
-        ctx.saveGState()
-        
-        if item.dataType == .data{
-            if let firstRange = chartModel.verticalColorRnages.first(where: {$0.top>item.y&&$0.bottom<=item.y}){
-                ctx.setLineWidth(width)
-                ctx.setLineDash(phase: 0, lengths: [])
-                ctx.setStrokeColor(UIColor.white.cgColor)
-                ctx.addEllipse(in: CGRect(
-                    x: point.x - radius,
-                    y: point.y - radius,
-                    width: radius * 2,
-                    height: radius * 2
-                ))
-                ctx.strokePath()
-                
-                ctx.setLineWidth(radius-width)
-                ctx.setFillColor(firstRange.topColor.cgColor)
-                ctx.addEllipse(in: CGRect(
-                    x: point.x - (radius-width*0.5),
-                    y: point.y - (radius-width*0.5),
-                    width: (radius-width*0.5) * 2,
-                    height: (radius-width*0.5) * 2
-                ))
-                ctx.fillPath()
-                ctx.setStrokeColor(firstRange.topColor.cgColor)
-                ctx.setLineWidth(1)
-                ctx.setLineDash(phase: 0, lengths: [6,3])
-                ctx.move(to: .init(x: point.x, y: chartModel.chartContentInsert.top))
-                ctx.addLine(to: .init(x: point.x, y: layer.bounds.height-chartModel.chartContentInsert.bottom))
-                ctx.strokePath()
-            }else{
-                ctx.setLineWidth(width)
-                ctx.setLineDash(phase: 0, lengths: [])
-                ctx.setStrokeColor(color.cgColor)
-                ctx.addEllipse(in: CGRect(
-                    x: point.x - radius,
-                    y: point.y - radius,
-                    width: radius * 2,
-                    height: radius * 2
-                ))
-                ctx.strokePath()
-                
-                ctx.setLineWidth(radius-width)
-                ctx.setFillColor(UIColor.white.cgColor)
-                ctx.addEllipse(in: CGRect(
-                    x: point.x - (radius-width*0.5),
-                    y: point.y - (radius-width*0.5),
-                    width: (radius-width*0.5) * 2,
-                    height: (radius-width*0.5) * 2
-                ))
-                ctx.fillPath()
-                ctx.setStrokeColor(color.cgColor)
-                ctx.setLineWidth(1)
-                ctx.setLineDash(phase: 0, lengths: [6,3])
-                ctx.move(to: .init(x: point.x, y: chartModel.chartContentInsert.top))
-                ctx.addLine(to: .init(x: point.x, y: layer.bounds.height-chartModel.chartContentInsert.bottom))
-                ctx.strokePath()
-            }
-        }
-        ctx.restoreGState()
-        if item.dataType == .data{
-            
-            let attributes: [NSAttributedString.Key: Any] = [
-                .font: item.detailFont,
-                .foregroundColor: item.detailColor
-            ]
-            let defaultText = XYAttrModel(
-                xAttr: NSAttributedString(
-                    string: Date(timeIntervalSince1970: item.x).toString(format: "yyyy/MM/dd HH:mm"),
-                    attributes: attributes
-                ),
-                yAttr: NSAttributedString(string: String(format: "%.1f", item.y), attributes: attributes)
-            )
-            let text = chartView.delegate?.lineChartViewTapedItemFormatStrs?(
-                chartView: chartView,
-                x: item.x,
-                y: item.y,
-                color: item.detailColor,
-                font: item.detailFont
-            ) ?? defaultText
-            let attributedStrings = [text.yAttr, text.xAttr]
-            item.detailSize = deteminItemDetaiFrameSize(strs: attributedStrings)
-            let detailPoint = deteminItemDetailCenter(item: item)
-            drawTooltip(ctx: ctx, center: detailPoint, size: item.detailSize)
-            UIGraphicsPushContext(ctx)
+        drawGapTooltip(item: item, ctx: ctx)
+    }
 
-            let contentHeight = text.yAttr.size().height + text.xAttr.size().height
-            let contentTop = detailPoint.y - contentHeight * 0.5
-            drawText(
-                text.yAttr,
-                point: CGPoint(x: detailPoint.x, y: contentTop + text.yAttr.size().height * 0.5),
-                anchor: .center
-            )
-            drawText(
-                text.xAttr,
-                point: CGPoint(x: detailPoint.x, y: contentTop + text.yAttr.size().height + text.xAttr.size().height * 0.5),
-                anchor: .center
-            )
-            UIGraphicsPopContext()
-        }else{
-            let leftStr = Date.init(timeIntervalSince1970: item.gapLeft).toString(format: "yyyy/MM/dd HH:mm")
-            let rightStr = Date.init(timeIntervalSince1970: item.gapRight).toString(format: "yyyy/MM/dd HH:mm")
-            
-            let attributes: [NSAttributedString.Key: Any] = [.font:item.detailFont, .foregroundColor:item.detailColor]
-            let strs = [
-                NSAttributedString(string: "GAP", attributes: attributes),
-                NSAttributedString(string: "\(leftStr) ~ \(rightStr)", attributes: attributes)
-            ]
-            item.detailSize = deteminItemDetaiFrameSize(strs: strs)
-            let detailPoint = deteminItemDetailCenter(item: item)
-            drawTooltip(ctx: ctx, center: detailPoint, size: item.detailSize)
-            UIGraphicsPushContext(ctx)
-            
-            drawText(strs[0], point: .init(x: detailPoint.x, y: detailPoint.y-8), anchor: .center)
-            drawText(strs[1], point: .init(x: detailPoint.x, y: detailPoint.y+8), anchor: .center)
-            UIGraphicsPopContext()
-        }
-        
+    /// 判断绘制点是否位于图表内容区域内。
+    private func isInsideChartContent(_ point: CGPoint) -> Bool {
+        let right = layer.bounds.width - chartModel.chartContentInsert.right
+        let bottom = layer.bounds.height - chartModel.chartContentInsert.bottom
+        return point.x >= chartModel.chartContentInsert.left &&
+            point.x <= right &&
+            point.y >= chartModel.chartContentInsert.top &&
+            point.y <= bottom
+    }
+
+    /// 绘制选中数据点的高亮圆、竖向引导线和数据 Tooltip。
+    private func drawSelectedDataIndicator(
+        item: ChartPointModel,
+        point: CGPoint,
+        radius: CGFloat,
+        width: CGFloat,
+        defaultColor: UIColor,
+        ctx: CGContext
+    ) {
+        let rangeColor = chartModel.verticalColorRnages
+            .first(where: { $0.top > item.y && $0.bottom <= item.y })?
+            .topColor
+        let strokeColor = rangeColor == nil ? defaultColor : .white
+        let fillColor = rangeColor ?? .white
+        let guideColor = rangeColor ?? defaultColor
+
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        drawSelectionCircle(
+            point: point,
+            radius: radius,
+            width: width,
+            strokeColor: strokeColor,
+            fillColor: fillColor,
+            ctx: ctx
+        )
+        drawSelectionGuideLine(atX: point.x, color: guideColor, ctx: ctx)
+    }
+
+    /// 绘制选中点的外圈与内圈。
+    private func drawSelectionCircle(
+        point: CGPoint,
+        radius: CGFloat,
+        width: CGFloat,
+        strokeColor: UIColor,
+        fillColor: UIColor,
+        ctx: CGContext
+    ) {
+        ctx.setLineWidth(width)
+        ctx.setLineDash(phase: 0, lengths: [])
+        ctx.setStrokeColor(strokeColor.cgColor)
+        ctx.addEllipse(in: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2))
+        ctx.strokePath()
+
+        let fillRadius = radius - width * 0.5
+        ctx.setLineWidth(radius - width)
+        ctx.setFillColor(fillColor.cgColor)
+        ctx.addEllipse(in: CGRect(
+            x: point.x - fillRadius,
+            y: point.y - fillRadius,
+            width: fillRadius * 2,
+            height: fillRadius * 2
+        ))
+        ctx.fillPath()
+    }
+
+    /// 从选中点的 X 坐标绘制贯穿内容区的竖向虚线。
+    private func drawSelectionGuideLine(atX x: CGFloat, color: UIColor, ctx: CGContext) {
+        ctx.setStrokeColor(color.cgColor)
+        ctx.setLineWidth(1)
+        ctx.setLineDash(phase: 0, lengths: [6, 3])
+        ctx.move(to: CGPoint(x: x, y: chartModel.chartContentInsert.top))
+        ctx.addLine(to: CGPoint(x: x, y: layer.bounds.height - chartModel.chartContentInsert.bottom))
+        ctx.strokePath()
+    }
+
+    /// 获取数据点格式化内容并绘制普通数据 Tooltip。
+    private func drawDataTooltip(item: ChartPointModel, ctx: CGContext) {
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: item.detailFont,
+            .foregroundColor: item.detailColor
+        ]
+        let defaultText = XYAttrModel(
+            xAttr: NSAttributedString(
+                string: LineChartDateFormatter.string(from: item.x, format: "yyyy/MM/dd HH:mm"),
+                attributes: attributes
+            ),
+            yAttr: NSAttributedString(string: String(format: "%.1f", item.y), attributes: attributes)
+        )
+        let text = chartView.delegate?.lineChartViewTapedItemFormatStrs?(
+            chartView: chartView,
+            x: item.x,
+            y: item.y,
+            color: item.detailColor,
+            font: item.detailFont
+        ) ?? defaultText
+        item.detailSize = deteminItemDetaiFrameSize(strs: [text.yAttr, text.xAttr])
+        let detailPoint = deteminItemDetailCenter(item: item)
+        drawTooltip(ctx: ctx, center: detailPoint, size: item.detailSize)
+        drawDataTooltipText(text, center: detailPoint, ctx: ctx)
+    }
+
+    /// 绘制包含 X、Y 两行富文本的数据 Tooltip。
+    private func drawDataTooltipText(_ text: XYAttrModel, center: CGPoint, ctx: CGContext) {
+        let contentHeight = text.yAttr.size().height + text.xAttr.size().height
+        let contentTop = center.y - contentHeight * 0.5
+        UIGraphicsPushContext(ctx)
+        _ = drawText(
+            text.yAttr,
+            point: CGPoint(x: center.x, y: contentTop + text.yAttr.size().height * 0.5),
+            anchor: .center
+        )
+        _ = drawText(
+            text.xAttr,
+            point: CGPoint(x: center.x, y: contentTop + text.yAttr.size().height + text.xAttr.size().height * 0.5),
+            anchor: .center
+        )
+        UIGraphicsPopContext()
+    }
+
+    /// 绘制 Gap 区域的开始时间和结束时间提示。
+    private func drawGapTooltip(item: ChartPointModel, ctx: CGContext) {
+        let format = "yyyy/MM/dd HH:mm"
+        let leftText = LineChartDateFormatter.string(from: item.gapLeft, format: format)
+        let rightText = LineChartDateFormatter.string(from: item.gapRight, format: format)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: item.detailFont,
+            .foregroundColor: item.detailColor
+        ]
+        let texts = [
+            NSAttributedString(string: "GAP", attributes: attributes),
+            NSAttributedString(string: "\(leftText) ~ \(rightText)", attributes: attributes)
+        ]
+        item.detailSize = deteminItemDetaiFrameSize(strs: texts)
+        let detailPoint = deteminItemDetailCenter(item: item)
+        drawTooltip(ctx: ctx, center: detailPoint, size: item.detailSize)
+        UIGraphicsPushContext(ctx)
+        _ = drawText(texts[0], point: .init(x: detailPoint.x, y: detailPoint.y - 8), anchor: .center)
+        _ = drawText(texts[1], point: .init(x: detailPoint.x, y: detailPoint.y + 8), anchor: .center)
+        UIGraphicsPopContext()
     }
     
     //通过数据点获取半透明文案区域中心位置
+    /// 在内容区内约束并返回 Tooltip 的最终中心点。
     func deteminItemDetailCenter(item:ChartPointModel)->CGPoint{
         let point = ptPointFromPoint(point: .init(x: item.x, y: item.y))
         let yOffset:CGFloat = 10
@@ -914,6 +1065,7 @@ class LineChartDrawer {
         return .init(x: x, y: y)
     }
     
+    /// 根据多行富文本计算 Tooltip 所需尺寸。
     func deteminItemDetaiFrameSize(strs:[NSAttributedString])->CGSize{
         var height:CGFloat = 0
         var width:CGFloat = 0
@@ -924,217 +1076,233 @@ class LineChartDrawer {
         }
         return .init(width: width+12, height: height+12)
     }
-    
-    //绘制轴线的刻度文本
+}
+
+// MARK: - Axis Labels and Graduations
+
+extension LineChartDrawer {
+
+    /// 绘制底部和右侧坐标轴的刻度文字。
     func drawAxisLable(layer:CALayer,ctx:CGContext,chartModel:ChartModel,data:[ChartPointModel]){
         ctx.saveGState()
         defer { ctx.restoreGState() }
 
+        drawBottomAxisLabels(ctx: ctx)
+        drawRightAxisLabels(ctx: ctx)
+    }
+
+    /// 按底部标签样式绘制所有 X 轴刻度文字。
+    private func drawBottomAxisLabels(ctx: CGContext) {
+        guard case .bottom(let color, let font, let offset) = chartModel.bottomAxisLabelStyel else { return }
+        let labels = bottomAxisLabels()
+        let bottomY = layer.bounds.height - chartModel.chartContentInsert.bottom
+
+        for label in labels {
+            let x = ptPointFromPoint(point: .init(x: label.value, y: 0)).x
+            let text = axisGraduationText(
+                direction: .bottom,
+                value: label.value,
+                defaultText: label.text,
+                color: color,
+                font: font
+            )
+            drawAttributedText(
+                text,
+                point: CGPoint(x: x, y: bottomY + (offset ?? 0)),
+                anchor: .centerxminy,
+                ctx: ctx
+            )
+            addBottomGraduation(atX: x, bottomY: bottomY, ctx: ctx)
+        }
+        ctx.strokePath()
+    }
+
+    /// 根据底部刻度策略生成刻度值和默认显示文字。
+    private func bottomAxisLabels() -> [(value: CGFloat, text: String)] {
         switch chartModel.bottomGraduationStepType {
         case .dateAdapt:
-            let trup = chartView.delegate?.lineChartViewDateAdaptStamps?(
+            let result = chartView.delegate?.lineChartViewDateAdaptStamps?(
                 chartView: chartView,
-                minX: Double(chartModel.minX),
-                maxX: Double(chartModel.maxX)
+                minX: chartModel.minX,
+                maxX: chartModel.maxX
             ) ?? getDateAdaptStamps()
-            switch chartModel.bottomAxisLabelStyel {
-            case .bottom(let color, let font,let offset):
-                for item in trup.stamps{
-                    let x = ptPointFromPoint(point: .init(x: item, y: 0)).x
-                    let y = layer.bounds.height-chartModel.chartContentInsert.bottom+(offset ?? 0)
-                    let date = Date.init(timeIntervalSince1970: item)
-                    let str = chartView.delegate?.lineChartViewAxisGraduationFormatStr?(
-                        chartView: chartView,
-                        direction: .bottom,
-                        value: item,
-                        color: color,
-                        font: font
-                    ) ?? NSAttributedString(
-                        string: date.toString(format: trup.format),
-                        attributes: [.foregroundColor: color, .font: font]
-                    )
-                    UIGraphicsPushContext(ctx)
-                    drawText(str, point: CGPoint.init(x: x, y: y), anchor: .centerxminy, clampToChartContent: false)
-                    UIGraphicsPopContext()
-                    switch chartModel.bottomGraduationType {
-                    case .line(let lenght, let width, let color):
-                        ctx.setStrokeColor(color.cgColor)
-                        ctx.setLineWidth(width)
-                        ctx.setLineDash(phase: 0, lengths: [])
-                        let bottomY = layer.bounds.height-chartModel.chartContentInsert.bottom
-                        let endY = lenght.map { bottomY-$0 } ?? chartModel.chartContentInsert.top
-                        ctx.move(to: .init(x: x, y: bottomY))
-                        ctx.addLine(to: .init(x: x, y: endY))
-                    case .dashLine(let lenght, let width, let color, let lengths):
-                        ctx.setStrokeColor(color.cgColor)
-                        ctx.setLineWidth(width)
-                        ctx.setLineDash(phase: 0, lengths: lengths)
-                        let bottomY = layer.bounds.height-chartModel.chartContentInsert.bottom
-                        let endY = lenght.map { bottomY-$0 } ?? chartModel.chartContentInsert.top
-                        ctx.move(to: .init(x: x, y: bottomY))
-                        ctx.addLine(to: .init(x: x, y: endY))
-                    case .none:
-                        break
-                    }
-                    
-                }
-                ctx.strokePath()
-                
-            default:
-                break
+            return result.stamps.map {
+                ($0, LineChartDateFormatter.string(from: $0, format: result.format))
             }
-
-        case .distance, .seprateCount, .seprateCountWithAllData:
-            let steps: [CGFloat]
-            if case .seprateCountWithAllData(let count) = chartModel.bottomGraduationStepType {
-                steps = generateBottomAxisStepsWithAllData(count: count)
-            } else {
-                steps = generateAxisSteps(
-                    min: chartModel.minX,
-                    max: chartModel.maxX,
-                    type: chartModel.bottomGraduationStepType
-                )
+        case .seprateCountWithAllData(let count):
+            return generateBottomAxisStepsWithAllData(count: count).map {
+                ($0, String(format: "%.1f", $0))
             }
-            switch chartModel.bottomAxisLabelStyel {
-            case .bottom(let color, let font, let offset):
-                for item in steps {
-                    let x = ptPointFromPoint(point: .init(x: item, y: 0)).x
-                    let bottomY = layer.bounds.height-chartModel.chartContentInsert.bottom
-                    let textY = bottomY+(offset ?? 0)
-                    let str = chartView.delegate?.lineChartViewAxisGraduationFormatStr?(
-                        chartView: chartView,
-                        direction: .bottom,
-                        value: item,
-                        color: color,
-                        font: font
-                    ) ?? NSAttributedString(
-                        string: String(format: "%.1f", item),
-                        attributes: [.foregroundColor: color, .font: font]
-                    )
-                    UIGraphicsPushContext(ctx)
-                    drawText(
-                        str,
-                        point: CGPoint(x: x, y: textY),
-                        anchor: .centerxminy,
-                        clampToChartContent: false
-                    )
-                    UIGraphicsPopContext()
-
-                    switch chartModel.bottomGraduationType {
-                    case .line(let lenght, let width, let color):
-                        ctx.setStrokeColor(color.cgColor)
-                        ctx.setLineWidth(width)
-                        ctx.setLineDash(phase: 0, lengths: [])
-                        let endY = lenght.map { bottomY-$0 } ?? chartModel.chartContentInsert.top
-                        ctx.move(to: CGPoint(x: x, y: bottomY))
-                        ctx.addLine(to: CGPoint(x: x, y: endY))
-                    case .dashLine(let lenght, let width, let color, let lengths):
-                        ctx.setStrokeColor(color.cgColor)
-                        ctx.setLineWidth(width)
-                        ctx.setLineDash(phase: 0, lengths: lengths)
-                        let endY = lenght.map { bottomY-$0 } ?? chartModel.chartContentInsert.top
-                        ctx.move(to: CGPoint(x: x, y: bottomY))
-                        ctx.addLine(to: CGPoint(x: x, y: endY))
-                    case .none:
-                        break
-                    }
-                }
-                ctx.strokePath()
-            default:
-                break
-            }
-
+        case .distance, .seprateCount:
+            return generateAxisSteps(
+                min: chartModel.minX,
+                max: chartModel.maxX,
+                type: chartModel.bottomGraduationStepType
+            ).map { ($0, String(format: "%.1f", $0)) }
         case .none:
-            break
+            return []
         }
-       
-        
-        
-        let steps = generateAxisSteps(min: chartModel.minY, max: chartModel.maxY, type: chartModel.rightGraduationStepType)
-        switch chartModel.rightAxisLabelStyel {
-        case .right(let color, let font,let offset):
-            for item in steps{
-                let y = ptPointFromPoint(point: .init(x: 0, y: item)).y
-                let x = layer.bounds.width-chartModel.chartContentInsert.right+(offset ?? 0)
-                let str = chartView.delegate?.lineChartViewAxisGraduationFormatStr?(
-                    chartView: chartView,
-                    direction: .right,
-                    value: item,
-                    color: color,
-                    font: font
-                ) ?? NSAttributedString(string: String(format: "%.1f", item), attributes: [.foregroundColor:color,.font:font])
-                UIGraphicsPushContext(ctx)
-                let _ = drawText(str, point: CGPoint.init(x: x, y: y), anchor: .minxcentery, clampToChartContent: false)
-                UIGraphicsPopContext()
-                switch chartModel.rightGraduationType {
-                case .line(let lenght, let width, let color):
-                    ctx.setStrokeColor(color.cgColor)
-                    ctx.setLineWidth(width)
-                    ctx.setLineDash(phase: 0, lengths: [])
-                    let rightX = layer.bounds.width-chartModel.chartContentInsert.right
-                    let endX = lenght.map { rightX-$0 } ?? chartModel.chartContentInsert.left
-                    ctx.move(to: .init(x: rightX, y:y))
-                    ctx.addLine(to: .init(x: endX, y: y))
-                case .dashLine(let lenght, let width, let color, let lengths):
-                    ctx.setStrokeColor(color.cgColor)
-                    ctx.setLineWidth(width)
-                    ctx.setLineDash(phase: 0, lengths: lengths)
-                    let rightX = layer.bounds.width-chartModel.chartContentInsert.right
-                    let endX = lenght.map { rightX-$0 } ?? chartModel.chartContentInsert.left
-                    ctx.move(to: .init(x: rightX, y:y))
-                    ctx.addLine(to: .init(x: endX, y: y))
-                case .none:
-                    break
-                }
-            }
-            ctx.strokePath()
-        case .left(let color, let font, let offset):
-            for item in steps {
-                let y = ptPointFromPoint(point: .init(x: 0, y: item)).y
-                let rightX = layer.bounds.width-chartModel.chartContentInsert.right
-                let textRightX = rightX+(offset ?? 0)
-                let str = chartView.delegate?.lineChartViewAxisGraduationFormatStr?(
-                    chartView: chartView,
-                    direction: .right,
-                    value: item,
-                    color: color,
-                    font: font
-                ) ?? NSAttributedString(string: String(format: "%.1f", item), attributes: [.foregroundColor:color,.font:font])
-                let textLeftX = textRightX-str.size().width
-                UIGraphicsPushContext(ctx)
-                let _ = drawText(str, point: CGPoint(x: textRightX, y: y), anchor: .maxxcentery, clampToChartContent: false)
-                UIGraphicsPopContext()
+    }
 
-                // 右轴文字位于绘图区内时，刻度线在文字左侧结束，避免线条穿过文字。
-                let lineEndX = textLeftX-4
-                guard lineEndX > chartModel.chartContentInsert.left else { continue }
-                switch chartModel.rightGraduationType {
-                case .line(let lenght, let width, let color):
-                    ctx.setStrokeColor(color.cgColor)
-                    ctx.setLineWidth(width)
-                    ctx.setLineDash(phase: 0, lengths: [])
-                    let lineStartX = lenght.map { max(chartModel.chartContentInsert.left, lineEndX-$0) } ?? chartModel.chartContentInsert.left
-                    ctx.move(to: .init(x: lineStartX, y: y))
-                    ctx.addLine(to: .init(x: lineEndX, y: y))
-                case .dashLine(let lenght, let width, let color, let lengths):
-                    ctx.setStrokeColor(color.cgColor)
-                    ctx.setLineWidth(width)
-                    ctx.setLineDash(phase: 0, lengths: lengths)
-                    let lineStartX = lenght.map { max(chartModel.chartContentInsert.left, lineEndX-$0) } ?? chartModel.chartContentInsert.left
-                    ctx.move(to: .init(x: lineStartX, y: y))
-                    ctx.addLine(to: .init(x: lineEndX, y: y))
-                case .none:
-                    break
-                }
-            }
-            ctx.strokePath()
-            
+    /// 将一个底部刻度线段加入当前上下文路径。
+    private func addBottomGraduation(atX x: CGFloat, bottomY: CGFloat, ctx: CGContext) {
+        let configuration = configureGraduation(chartModel.bottomGraduationType, ctx: ctx)
+        guard configuration.isVisible else { return }
+        let endY = configuration.length.map { bottomY - $0 } ?? chartModel.chartContentInsert.top
+        ctx.move(to: CGPoint(x: x, y: bottomY))
+        ctx.addLine(to: CGPoint(x: x, y: endY))
+    }
+
+    /// 按右侧标签样式绘制所有 Y 轴刻度文字。
+    private func drawRightAxisLabels(ctx: CGContext) {
+        let steps = generateAxisSteps(
+            min: chartModel.minY,
+            max: chartModel.maxY,
+            type: chartModel.rightGraduationStepType
+        )
+        switch chartModel.rightAxisLabelStyel {
+        case .right(let color, let font, let offset):
+            drawRightAxisOutsideLabels(steps, color: color, font: font, offset: offset, ctx: ctx)
+        case .left(let color, let font, let offset):
+            drawRightAxisInsideLabels(steps, color: color, font: font, offset: offset, ctx: ctx)
         default:
-            break
+            return
         }
-  
+        ctx.strokePath()
+    }
+
+    /// 在内容区域右侧绘制 Y 轴刻度和标签。
+    private func drawRightAxisOutsideLabels(
+        _ steps: [CGFloat],
+        color: UIColor,
+        font: UIFont,
+        offset: CGFloat?,
+        ctx: CGContext
+    ) {
+        let rightX = layer.bounds.width - chartModel.chartContentInsert.right
+        for value in steps {
+            let y = ptPointFromPoint(point: .init(x: 0, y: value)).y
+            let text = axisGraduationText(
+                direction: .right,
+                value: value,
+                defaultText: String(format: "%.1f", value),
+                color: color,
+                font: font
+            )
+            drawAttributedText(
+                text,
+                point: CGPoint(x: rightX + (offset ?? 0), y: y),
+                anchor: .minxcentery,
+                ctx: ctx
+            )
+            addOutsideRightGraduation(rightX: rightX, y: y, ctx: ctx)
+        }
+    }
+
+    /// 在内容区域内侧绘制 Y 轴刻度和标签。
+    private func drawRightAxisInsideLabels(
+        _ steps: [CGFloat],
+        color: UIColor,
+        font: UIFont,
+        offset: CGFloat?,
+        ctx: CGContext
+    ) {
+        let rightX = layer.bounds.width - chartModel.chartContentInsert.right
+        for value in steps {
+            let y = ptPointFromPoint(point: .init(x: 0, y: value)).y
+            let text = axisGraduationText(
+                direction: .right,
+                value: value,
+                defaultText: String(format: "%.1f", value),
+                color: color,
+                font: font
+            )
+            let textRightX = rightX + (offset ?? 0)
+            drawAttributedText(
+                text,
+                point: CGPoint(x: textRightX, y: y),
+                anchor: .maxxcentery,
+                ctx: ctx
+            )
+            let lineEndX = textRightX - text.size().width - 4
+            guard lineEndX > chartModel.chartContentInsert.left else { continue }
+            addInsideRightGraduation(lineEndX: lineEndX, y: y, ctx: ctx)
+        }
+    }
+
+    /// 将向右延伸的 Y 轴刻度线段加入当前路径。
+    private func addOutsideRightGraduation(rightX: CGFloat, y: CGFloat, ctx: CGContext) {
+        let configuration = configureGraduation(chartModel.rightGraduationType, ctx: ctx)
+        guard configuration.isVisible else { return }
+        let endX = configuration.length.map { rightX - $0 } ?? chartModel.chartContentInsert.left
+        ctx.move(to: CGPoint(x: rightX, y: y))
+        ctx.addLine(to: CGPoint(x: endX, y: y))
+    }
+
+    /// 将向内容区内延伸的 Y 轴刻度线段加入当前路径。
+    private func addInsideRightGraduation(lineEndX: CGFloat, y: CGFloat, ctx: CGContext) {
+        let configuration = configureGraduation(chartModel.rightGraduationType, ctx: ctx)
+        guard configuration.isVisible else { return }
+        let contentLeft = chartModel.chartContentInsert.left
+        let lineStartX = configuration.length.map { max(contentLeft, lineEndX - $0) } ?? contentLeft
+        ctx.move(to: CGPoint(x: lineStartX, y: y))
+        ctx.addLine(to: CGPoint(x: lineEndX, y: y))
+    }
+
+    /// 将刻度线配置应用到上下文并返回实际刻度长度。
+    private func configureGraduation(
+        _ type: GraduationType,
+        ctx: CGContext
+    ) -> (length: CGFloat?, isVisible: Bool) {
+        switch type {
+        case .line(let length, let width, let color):
+            ctx.setStrokeColor(color.cgColor)
+            ctx.setLineWidth(width)
+            ctx.setLineDash(phase: 0, lengths: [])
+            return (length, true)
+        case .dashLine(let length, let width, let color, let lengths):
+            ctx.setStrokeColor(color.cgColor)
+            ctx.setLineWidth(width)
+            ctx.setLineDash(phase: 0, lengths: lengths)
+            return (length, true)
+        case .none:
+            return (nil, false)
+        }
+    }
+
+    /// 优先使用代理富文本，否则按轴标签配置生成默认刻度文本。
+    private func axisGraduationText(
+        direction: AxisDirection,
+        value: CGFloat,
+        defaultText: String,
+        color: UIColor,
+        font: UIFont
+    ) -> NSAttributedString {
+        chartView.delegate?.lineChartViewAxisGraduationFormatStr?(
+            chartView: chartView,
+            direction: direction,
+            value: value,
+            color: color,
+            font: font
+        ) ?? NSAttributedString(
+            string: defaultText,
+            attributes: [.foregroundColor: color, .font: font]
+        )
+    }
+
+    /// 在 Core Graphics 上下文中按锚点绘制富文本。
+    private func drawAttributedText(
+        _ text: NSAttributedString,
+        point: CGPoint,
+        anchor: TextDrawAnchor,
+        ctx: CGContext
+    ) {
+        UIGraphicsPushContext(ctx)
+        _ = drawText(text, point: point, anchor: anchor, clampToChartContent: false)
+        UIGraphicsPopContext()
     }
     
+    /// 按通用刻度策略生成指定区间内的轴刻度值。
     func generateAxisSteps(min: CGFloat, max: CGFloat, type: AxisStepType) -> [CGFloat] {
         guard min < max else {
             return []
@@ -1143,54 +1311,12 @@ class LineChartDrawer {
         switch type {
         case .distance(let distance, let align):
             guard distance > 0 else { return [] }
-            
-            if let alignValue = align {
-                // 有 align：返回可以被 align 整除的数值
-                // 首先找到 >= min 的第一个能被 align 整除的数
-                let firstValue = ceil(min / alignValue) * alignValue
-                // 然后生成所有符合 distance 间隔且能被 align 整除的数
-                var result: [CGFloat] = []
-                var current = firstValue
-                while current <= max {
-                    // 确保当前值在范围内且能被 align 整除
-                    if current >= min && current <= max {
-                        // 由于浮点数精度问题，使用容差判断整除
-                        let remainder = current.truncatingRemainder(dividingBy: alignValue)
-                        if abs(remainder) < 0.0001 || abs(remainder - alignValue) < 0.0001 {
-                            result.append(current)
-                        }
-                    }
-                    current += distance
-                    // 防止浮点数无限循环
-                    if current > max + distance {
-                        break
-                    }
-                }
-                return result
-            } else {
-                // 没有 align：包含最小值，步长为 distance
-                var result: [CGFloat] = []
-                var current = min
-                while current <= max + 0.0001 { // 加容差避免浮点数精度问题
-                    result.append(current)
-                    current += distance
-                    if result.count > 10000 { // 防止无限循环
-                        break
-                    }
-                }
-                return result
-            }
-            
+            guard let align else { return generateDistanceSteps(min: min, max: max, distance: distance) }
+            return generateAlignedDistanceSteps(min: min, max: max, distance: distance, align: align)
         case .seprateCount(let count):
             guard count >= 2 else { return [min, max] }
-            
             let step = (max - min) / CGFloat(count - 1)
-            var result: [CGFloat] = []
-            for i in 0..<count {
-                let value = min + step * CGFloat(i)
-                result.append(value)
-            }
-            return result
+            return (0..<count).map { min + step * CGFloat($0) }
         case .seprateCountWithAllData:
             // 该类型只支持底部 X 轴，由 generateBottomAxisStepsWithAllData 处理。
             return []
@@ -1198,7 +1324,48 @@ class LineChartDrawer {
         }
     }
 
+    /// 按固定间距生成刻度，可选择是否对齐到指定基准。
+    private func generateDistanceSteps(
+        min: CGFloat,
+        max: CGFloat,
+        distance: CGFloat
+    ) -> [CGFloat] {
+        var result: [CGFloat] = []
+        var current = min
+        while current <= max + 0.0001, result.count <= 10000 {
+            result.append(current)
+            current += distance
+        }
+        return result
+    }
+
+    /// 生成与基准值对齐且位于显示范围内的固定间距刻度。
+    private func generateAlignedDistanceSteps(
+        min: CGFloat,
+        max: CGFloat,
+        distance: CGFloat,
+        align: CGFloat
+    ) -> [CGFloat] {
+        var result: [CGFloat] = []
+        var current = ceil(min / align) * align
+        while current <= max {
+            if current >= min, isAligned(current, to: align) {
+                result.append(current)
+            }
+            current += distance
+            guard current <= max + distance else { break }
+        }
+        return result
+    }
+
+    /// 判断某个值是否已经与指定间距基准对齐。
+    private func isAligned(_ value: CGFloat, to alignment: CGFloat) -> Bool {
+        let remainder = value.truncatingRemainder(dividingBy: alignment)
+        return abs(remainder) < 0.0001 || abs(remainder - alignment) < 0.0001
+    }
+
     /// 按全部原始数据的 X 范围生成固定刻度，并只返回当前可视区内的部分。
+    /// 按全量数据首尾范围等分生成底部轴刻度。
     private func generateBottomAxisStepsWithAllData(count: UInt8) -> [CGFloat] {
         let xValues = chartModel.lineModel.points.map(\.x)
         guard let dataMinX = xValues.min(), let dataMaxX = xValues.max() else {
@@ -1262,6 +1429,7 @@ class LineChartDrawer {
         return DateAdaptStampsModel(stamps: stamps, format: dateFormat)
     }
     
+    /// 绘制坐标轴当前显示范围的首尾最大最小值标签。
     func drawAxisMaxMinLable(layer:CALayer,ctx:CGContext,chartModel:ChartModel,data:[ChartPointModel]){
         
         switch chartModel.bottomAxisMaxMinStyel {
@@ -1274,7 +1442,7 @@ class LineChartDrawer {
                 x: chartModel.minX,
                 color: color,
                 font: font
-            ) ?? NSAttributedString(string: Date(timeIntervalSince1970: chartModel.minX).toString(format: "yyyy-MM-dd HH:mm:ss"), attributes: [.foregroundColor:color,.font:font])
+            ) ?? NSAttributedString(string: LineChartDateFormatter.string(from: chartModel.minX, format: "yyyy-MM-dd HH:mm:ss"), attributes: [.foregroundColor:color,.font:font])
             UIGraphicsPushContext(ctx)
             drawText(minstr, point: CGPoint.init(x: minx, y: miny), anchor: .minxmaxy, clampToChartContent: false)
             UIGraphicsPopContext()
@@ -1286,7 +1454,7 @@ class LineChartDrawer {
                 x: chartModel.maxX,
                 color: color,
                 font: font
-            ) ?? NSAttributedString(string: Date(timeIntervalSince1970: chartModel.maxX).toString(format: "yyyy-MM-dd HH:mm:ss"), attributes: [.foregroundColor:color,.font:font])
+            ) ?? NSAttributedString(string: LineChartDateFormatter.string(from: chartModel.maxX, format: "yyyy-MM-dd HH:mm:ss"), attributes: [.foregroundColor:color,.font:font])
             UIGraphicsPushContext(ctx)
             drawText(maxstr, point: CGPoint.init(x: maxx, y: maxy), anchor: .maxxmaxy, clampToChartContent: false)
             UIGraphicsPopContext()
@@ -1333,13 +1501,14 @@ class LineChartDrawer {
         }
     }
     
+    /// 绘制当前可视数据的 Y 最小值和最大值标签及辅助虚线。
     func drawAxisDataMaxMinLable(layer:CALayer,ctx:CGContext,chartModel:ChartModel,data:[ChartPointModel]){
         let vasivledata = data.filter({
             ($0.x>=chartModel.minX)&&($0.x<=chartModel.maxX)&&$0.dataType == .data
         })
-        if vasivledata.count>0{
-            let padding:UIEdgeInsets = .init(top: 0, left: 0, bottom: 0, right: 0)
-            switch chartModel.rightAxisDataMaxMinStyel {
+        guard !vasivledata.isEmpty else { return }
+        let padding:UIEdgeInsets = .init(top: 0, left: 0, bottom: 0, right: 0)
+        switch chartModel.rightAxisDataMaxMinStyel {
                 
             case .left(let color, let font, let offset):
                 let trump = rightAxisDataMaxMinDrawY(visibleData: vasivledata,font: font, insert: padding, distance: 0)
@@ -1433,15 +1602,14 @@ class LineChartDrawer {
                 
                 ctx.restoreGState()
                 break
-            default:break
-            }
+        default:break
         }
     }
     
 
     
     /// 绘制当前可视数据平均值；标签保持在平均值对应的真实 Y，不参与最大最小值避让。
-    func drawAxisDataAverageLable(layer: CALayer, ctx: CGContext, chartModel: ChartModel, data: [ChartPointModel]) {
+    private func drawAxisDataAverageLabel(layer: CALayer, ctx: CGContext, chartModel: ChartModel, data: [ChartPointModel]) {
         let visibleData = data.filter {
             $0.x >= chartModel.minX && $0.x <= chartModel.maxX && $0.dataType == .data
         }
@@ -1500,44 +1668,58 @@ class LineChartDrawer {
         }
     }
 
+    /// 计算右侧数据最值标签避免越界和互相重叠后的 Y 坐标。
     func rightAxisDataMaxMinDrawY(visibleData:[ChartPointModel], font:UIFont,insert:UIEdgeInsets,distance:Double)->(Double,Double){
         let strSize = NSAttributedString(string: "00.00", attributes: [.font:font]).size()
-        
         let ys = visibleData.map { $0.y }
         let dataMinY = ys.min() ?? 0
         let dataMaxY = ys.max() ?? 0
-        var miny = ptPointFromPoint(point: .init(x: 0, y: dataMinY)).y
-        var maxy = ptPointFromPoint(point: .init(x: 0, y: dataMaxY)).y
-        if miny>=layer.bounds.height-chartModel.chartContentInsert.bottom-(strSize.height*0.5+insert.bottom){
-            miny = layer.bounds.height-chartModel.chartContentInsert.bottom-(strSize.height*0.5+insert.bottom)
-            if maxy>=miny-(strSize.height+insert.bottom*2)-distance{
-                maxy = miny-(strSize.height+insert.bottom*2)-distance
-            }
-        }else if maxy<=chartModel.chartContentInsert.top+(strSize.height*0.5+insert.bottom){
-            maxy = chartModel.chartContentInsert.top+(strSize.height*0.5+insert.bottom)
-            if miny<=maxy+(strSize.height+insert.bottom*2)+distance{
-                miny = maxy+(strSize.height+insert.bottom*2)+distance
-            }
-        }else if miny - maxy < distance+strSize.height+insert.bottom*2+distance{
-            let minyTemp = chartModel.chartContentInsert.top + (miny+maxy-2*chartModel.chartContentInsert.top)*0.5+distance*0.5+insert.bottom+strSize.height*0.5
-            let maxyTemp = chartModel.chartContentInsert.top + (miny+maxy-2*chartModel.chartContentInsert.top)*0.5-distance*0.5-insert.bottom-strSize.height*0.5
-            miny = minyTemp
-            maxy = maxyTemp
-            if miny>=layer.bounds.height-chartModel.chartContentInsert.bottom-(strSize.height*0.5+insert.bottom){
-                miny = layer.bounds.height-chartModel.chartContentInsert.bottom-(strSize.height*0.5+insert.bottom)
-                if maxy>=miny-(strSize.height+insert.bottom*2)-distance{
-                    maxy = miny-(strSize.height+insert.bottom*2)-distance
-                }
-            }else if maxy<=chartModel.chartContentInsert.top+(strSize.height*0.5+insert.bottom){
-                maxy = chartModel.chartContentInsert.top+(strSize.height*0.5+insert.bottom)
-                if miny<=maxy+(strSize.height+insert.bottom*2)+distance{
-                    miny = maxy+(strSize.height+insert.bottom*2)+distance
-                }
-            }
+        let minY = ptPointFromPoint(point: .init(x: 0, y: dataMinY)).y
+        let maxY = ptPointFromPoint(point: .init(x: 0, y: dataMaxY)).y
+        let halfLabelHeight = strSize.height * 0.5 + insert.bottom
+        let bottomLimit = layer.bounds.height - chartModel.chartContentInsert.bottom - halfLabelHeight
+        let topLimit = chartModel.chartContentInsert.top + halfLabelHeight
+        let requiredSpacing = strSize.height + insert.bottom * 2 + distance
+
+        if minY >= bottomLimit {
+            return positionsPinnedToBottom(minY: bottomLimit, maxY: maxY, spacing: requiredSpacing)
         }
-        return (miny,maxy)
+        if maxY <= topLimit {
+            return positionsPinnedToTop(minY: minY, maxY: topLimit, spacing: requiredSpacing)
+        }
+        guard minY - maxY < requiredSpacing + distance else { return (minY, maxY) }
+
+        let centerY = (minY + maxY) * 0.5
+        let adjustedMinY = centerY + requiredSpacing * 0.5
+        let adjustedMaxY = centerY - requiredSpacing * 0.5
+        if adjustedMinY >= bottomLimit {
+            return positionsPinnedToBottom(minY: bottomLimit, maxY: adjustedMaxY, spacing: requiredSpacing)
+        }
+        if adjustedMaxY <= topLimit {
+            return positionsPinnedToTop(minY: adjustedMinY, maxY: topLimit, spacing: requiredSpacing)
+        }
+        return (adjustedMinY, adjustedMaxY)
+    }
+
+    /// 在下边界固定最小值标签，并保证两个标签之间的间距。
+    private func positionsPinnedToBottom(
+        minY: CGFloat,
+        maxY: CGFloat,
+        spacing: CGFloat
+    ) -> (Double, Double) {
+        (Double(minY), Double(maxY >= minY - spacing ? minY - spacing : maxY))
+    }
+
+    /// 在上边界固定最大值标签，并保证两个标签之间的间距。
+    private func positionsPinnedToTop(
+        minY: CGFloat,
+        maxY: CGFloat,
+        spacing: CGFloat
+    ) -> (Double, Double) {
+        (Double(minY <= maxY + spacing ? maxY + spacing : minY), Double(maxY))
     }
     
+    /// 获取水平参考线代理文本，未实现代理时生成默认富文本。
     func horizontalLineAttributedText(_ line: HorizontalLine, color: UIColor, font: UIFont) -> NSAttributedString {
         if let text = chartView.delegate?.lineChartViewHLineFormatAttributeStr?(
             chartView: chartView,
@@ -1553,6 +1735,7 @@ class LineChartDrawer {
         )
     }
 
+    /// 从水平参考线标签样式中提取字体颜色并生成富文本。
     func horizontalLineAttributedText(_ line: HorizontalLine) -> NSAttributedString {
         switch line.lableStyle {
         case .top(let color, let font, _),
@@ -1565,6 +1748,7 @@ class LineChartDrawer {
         }
     }
 
+    /// 计算首尾水平参考线标签避免越界和互相重叠后的 Y 坐标。
     func horizontalLinesMaxMinDrawY(insert:UIEdgeInsets,distance:Double)->(Double,Double){
         guard let firstLine = chartModel.horizontalLines.first,let lastLine = chartModel.horizontalLines.last else{return (0,0)}
         let minLine = firstLine.y < lastLine.y ? firstLine : lastLine
@@ -1601,8 +1785,13 @@ class LineChartDrawer {
         }
         return (miny,maxy)
     }
-    
-    //绘制半透明框
+}
+
+// MARK: - Tooltip Rendering
+
+extension LineChartDrawer {
+
+    /// 在指定中心点绘制 Tooltip 的圆角半透明背景。
     func drawTooltip(
         ctx: CGContext,
         center: CGPoint,
@@ -1626,8 +1815,13 @@ class LineChartDrawer {
         ctx.fillPath()
         
     }
-    
-    
+}
+
+// MARK: - Drawing Utilities
+
+extension LineChartDrawer {
+
+    /// 计算普通字符串在指定字体下的绘制尺寸。
     func getStringSize(str:String,font:UIFont)->CGSize{
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
@@ -1636,7 +1830,7 @@ class LineChartDrawer {
         let size = (str as NSString).size(withAttributes: attrs)
         return size
     }
-    //绘制文本
+    /// 使用指定字体、颜色和锚点绘制普通字符串。
     func drawText(
         _ text: String,
         point: CGPoint,
@@ -1703,7 +1897,7 @@ class LineChartDrawer {
         (text as NSString).draw(at: origin, withAttributes: attrs)
     }
     
-    //绘制文本
+    /// 使用锚点、背景和内边距绘制富文本，并返回背景尺寸。
     func drawText(
         _ text: NSAttributedString,
         point: CGPoint,
@@ -1804,6 +1998,7 @@ class LineChartDrawer {
         return backgroundSize
     }
     
+    /// 将数据坐标转换为图表内容区域内的视图坐标。
     func ptPointFromPoint(point:CGPoint)->CGPoint{
         let x = chartModel.chartContentInsert.left+(point.x - chartModel.minX)/(chartModel.maxX-chartModel.minX)*(layer.bounds.width - chartModel.chartContentInsert.left - chartModel.chartContentInsert.right)
         let y = layer.bounds.height - (chartModel.chartContentInsert.bottom+(point.y - chartModel.minY)/(chartModel.maxY-chartModel.minY)*(layer.bounds.height - chartModel.chartContentInsert.bottom - chartModel.chartContentInsert.top))
@@ -1824,8 +2019,11 @@ class LineChartDrawer {
     
 }
 
+// MARK: - Axis Step Data Processing
+
 extension LineChartDrawer{
     
+    /// 按固定数值步长生成闭区间内的全部刻度。
     func getTicks(min: Double, max: Double, step: Double) -> [Double] {
         guard step > 0 else { return [] }
         guard min <= max else { return [] }
@@ -1843,6 +2041,7 @@ extension LineChartDrawer{
         return ticks
     }
     
+    /// 按日历单位对齐并生成指定时间范围内的时间轴刻度。
     //获取时间轴刻度
     func alignedTimestamps(
         start: TimeInterval,
@@ -1850,17 +2049,13 @@ extension LineChartDrawer{
         step: TimeIntervalStep,
         calendar: Calendar = .current
     ) -> [TimeInterval] {
-        guard start < end else { return [] }
-        var startDate = Date()
-        var endDate = Date()
-        if chartModel.horizontalAxisFullFrame{
-            startDate = Date(timeIntervalSince1970: start - (end-start)/(layer.bounds.width-chartModel.chartContentInsert.left-chartModel.chartContentInsert.right)*chartModel.chartContentInsert.left)
-            endDate = Date(timeIntervalSince1970: end+(end-start)/(layer.bounds.width-chartModel.chartContentInsert.left-chartModel.chartContentInsert.right)*chartModel.chartContentInsert.right)
-        }else{
-            startDate = Date(timeIntervalSince1970: start)
-            endDate = Date(timeIntervalSince1970: end)
-        }
-
+        guard start.isFinite, end.isFinite, start < end, step.value > 0 else { return [] }
+        let model = chartView.chartModel
+        let insets = model.chartContentInsert
+        let contentWidth = chartView.bounds.width - insets.left - insets.right
+        let secondsPerPoint = model.horizontalAxisFullFrame && contentWidth > 0 ? (end - start) / contentWidth : 0
+        let startDate = Date(timeIntervalSince1970: start - secondsPerPoint * insets.left)
+        let endDate = Date(timeIntervalSince1970: end + secondsPerPoint * insets.right)
 
         var current: Date?
 
@@ -1926,7 +2121,7 @@ extension LineChartDrawer{
     }
 }
 
-enum TimeIntervalStep {
+public enum TimeIntervalStep {
     case minutes(Int)   // 5、10、30
     case hours(Int)     // 1、2…
     case days(Int)      // 1
@@ -1951,5 +2146,15 @@ extension TimeIntervalStep {
              .months(let v):
             return v
         }
+    }
+}
+
+/// Package-private date formatting helper that avoids requiring a global Date extension.
+private enum LineChartDateFormatter {
+    /// Formats a Unix timestamp using the current calendar and locale.
+    static func string(from timestamp: TimeInterval, format: String) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = format
+        return formatter.string(from: Date(timeIntervalSince1970: timestamp))
     }
 }

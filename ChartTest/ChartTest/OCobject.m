@@ -7,7 +7,7 @@
 
 #import "OCobject.h"
 #import <UIKit/UIKit.h>
-#import "ChartTest-Swift.h"
+@import LineChartKit;
 @interface OCobject()<LineChartViewDelegate>
 
 @end

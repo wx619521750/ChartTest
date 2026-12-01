@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		4B55C939307E100100F89D52 /* LineChartKit in Frameworks */ = {isa = PBXBuildFile; productRef = 4B55C938307E100100F89D52 /* LineChartKit */; };
 		AB0ECC0EE575EFB7E05DFDF5 /* Pods_ChartTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D64DBB909C0659AF1EAC8018 /* Pods_ChartTest.framework */; };
 /* End PBXBuildFile section */
 
@@ -43,6 +44,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4B55C939307E100100F89D52 /* LineChartKit in Frameworks */,
 				AB0ECC0EE575EFB7E05DFDF5 /* Pods_ChartTest.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -106,6 +108,9 @@
 				4B1374452F1644160017AB36 /* ChartTest */,
 			);
 			name = ChartTest;
+			packageProductDependencies = (
+				4B55C938307E100100F89D52 /* LineChartKit */,
+			);
 			productName = ChartTest;
 			productReference = 4B1374432F1644160017AB36 /* ChartTest.app */;
 			productType = "com.apple.product-type.application";
@@ -135,6 +140,9 @@
 			);
 			mainGroup = 4B13743A2F1644160017AB36;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				4B55C937307E100100F89D52 /* XCLocalSwiftPackageReference "../LineChartKit" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 4B1374442F1644160017AB36 /* Products */;
 			projectDirPath = "";
@@ -420,6 +428,20 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		4B55C937307E100100F89D52 /* XCLocalSwiftPackageReference "../LineChartKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../LineChartKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		4B55C938307E100100F89D52 /* LineChartKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LineChartKit;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 4B13743B2F1644160017AB36 /* Project object */;
 }
